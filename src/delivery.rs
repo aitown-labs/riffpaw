@@ -2,11 +2,9 @@
 //! destinations. No existing file is replaced, including on a late race.
 use crate::{fail, read_text, source, Error, Result};
 use serde_json::{json, Value};
-use std::{
-    fs::{self, File},
-    io::Write,
-    path::Path,
-};
+#[cfg(any(unix, test))]
+use std::fs;
+use std::{fs::File, io::Write, path::Path};
 use tempfile::NamedTempFile;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -79,6 +77,11 @@ fn rollback(owned: &File, path: &Path) -> Result<()> {
             return Ok(());
         }
     }
+    #[cfg(windows)]
+    if crate::windows::remove_owned(owned, path).unwrap_or(false) {
+        return Ok(());
+    }
+    #[cfg(not(any(unix, windows)))]
     let _ = (owned, path);
     fail(
         "partial_publish",
@@ -86,7 +89,7 @@ fn rollback(owned: &File, path: &Path) -> Result<()> {
     )
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use super::*;
 
@@ -95,11 +98,33 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let sub = tmp.path().join("out.srt");
         let owned = File::create_new(&sub).unwrap();
-        fs::remove_file(&sub).unwrap();
+        fs::rename(&sub, tmp.path().join("moved.srt")).unwrap();
         assert_eq!(rollback(&owned, &sub).unwrap_err().code, "partial_publish");
         fs::write(&sub, b"new owner").unwrap();
         assert_eq!(rollback(&owned, &sub).unwrap_err().code, "partial_publish");
         assert_eq!(fs::read(&sub).unwrap(), b"new owner");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rollback_preserves_captions_when_delete_access_is_denied() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+        let tmp = tempfile::tempdir().unwrap();
+        let sub = tmp.path().join("busy.srt");
+        let owned = File::create_new(&sub).unwrap();
+        // This independent reader permits reads and writes but prevents deletion.
+        let reader = File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&sub)
+            .unwrap();
+        assert_eq!(rollback(&owned, &sub).unwrap_err().code, "partial_publish");
+        assert!(sub.is_file());
+        drop(reader);
+        rollback(&owned, &sub).unwrap();
+        drop(owned);
+        assert!(!sub.exists());
     }
 
     #[test]

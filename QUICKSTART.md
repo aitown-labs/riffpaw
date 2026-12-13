@@ -8,6 +8,24 @@
 ./bin/riffpaw schema
 ```
 
+## Windows 试剪音频
+
+如果拿到的是带 `.exe` 的 Windows 测试包，请解压到本地可写目录，用 PowerShell 7 在包目录执行下列命令。源码版请先按 [README](README.md#windows-quickstart-powershell-7) 编译。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$demo = New-Item -Type Directory -Path "output/riff-$(New-Guid)" -Force
+Copy-Item docs/assets/riff.wav,docs/assets/riff.srt,docs/assets/edit.json $demo.FullName
+$job = Join-Path $demo.FullName 'edit.json'
+foreach ($action in 'plan','render','verify') {
+    & .\bin\riffpaw-audio.exe $action $job
+    if ($LASTEXITCODE) { throw "$action 失败" }
+}
+$demo.FullName
+```
+
+最后一行显示输出目录。打开其中的 `cut.wav` 和 `cut.srt`，原来的 8 秒音乐应缩短为 6 秒，最后一句字幕从第 4 秒开始。下文的 Shell 脚本需要 Bash 或兼容环境。
+
 ## 试剪一段视频
 
 下面的演示用 FFmpeg 在当前目录的 output 下生成测试素材。它会删掉相邻重复的第三条字幕及其对应的一秒音画，再把最后一条字幕的起点从第 3 秒移到第 2 秒。第二次运行请换用新的输出路径，或只运行 verify。

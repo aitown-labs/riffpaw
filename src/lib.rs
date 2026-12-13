@@ -5,6 +5,8 @@ mod media;
 mod plan;
 mod preview;
 mod transcript;
+#[cfg(windows)]
+mod windows;
 
 use delivery::{Delivery, Mode};
 use plan::{Job, Range, Resolved};
@@ -136,7 +138,14 @@ fn same_file(a: &Path, b: &Path) -> Result<bool> {
         let (a, b) = (a.metadata()?, b.metadata()?);
         Ok(a.dev() == b.dev() && a.ino() == b.ino())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        Ok(windows::same_file(
+            &fs::File::open(a)?,
+            &fs::File::open(b)?,
+        )?)
+    }
+    #[cfg(not(any(unix, windows)))]
     Ok(a.canonicalize()? == b.canonicalize()?)
 }
 

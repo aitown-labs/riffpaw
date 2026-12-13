@@ -27,6 +27,26 @@ bin=./target/release/riffpaw-audio
 
 Open `$demo/cut.wav` and `$demo/cut.srt` to inspect the results. The last command checks 288,000 audio samples and the exact caption text. Open [docs/index.html](docs/index.html) locally to compare the waveforms and play individual cues.
 
+### Windows quickstart (PowerShell 7)
+
+Use a stable Rust MSVC toolchain and a local NTFS drive. These commands build from the source checkout and run the same WAV example. Use the package shortcut in the [Chinese quickstart](QUICKSTART.md) if you already built a ZIP.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$env:CARGO_HOME = Join-Path $PWD '.tools/cargo'
+cargo build --release --locked
+if ($LASTEXITCODE) { throw 'Build failed' }
+$demo = New-Item -Type Directory -Path "output/riff-$(New-Guid)" -Force
+Copy-Item docs/assets/riff.wav,docs/assets/riff.srt,docs/assets/edit.json $demo.FullName
+$job = Join-Path $demo.FullName 'edit.json'
+foreach ($action in 'plan','render','verify') {
+    & .\target\release\riffpaw-audio.exe $action $job
+    if ($LASTEXITCODE) { throw "Failed to $action" }
+}
+```
+
+Open `cut.wav` and `cut.srt` in the new directory. Use `riffpaw.exe` for video and put FFmpeg and ffprobe on PATH. The shell scripts in `examples/` require a POSIX shell.
+
 ## Try video
 
 The Cargo workspace builds two executables that share a JSON job format.
@@ -264,6 +284,8 @@ RIFFPAW_TOKENIZER_DIR="$tools_dir/node_modules" node benchmarks/replies.cjs
 
 ## Distribution
 
-The initial tested target is Apple Silicon macOS. Run `sh scripts/check.sh` after populating the local cache. Use `python3 scripts/package.py` in a clean checkout to build an offline ZIP with both CLIs, dependency notices, examples and a SHA-256 checksum. The script refuses to replace a previous package. With Python and jsonschema installed, `python3 scripts/check-schema.py` checks the schema and examples. See [engineering acceptance](docs/acceptance.md) for the release scope.
+The original 1.0 build targets Apple Silicon macOS. Ubuntu also runs the regression suite. Windows builds are experimental.
+
+Set `CARGO_HOME` to the checkout’s `.tools/cargo` and run `cargo fetch --locked` once. Then run `sh scripts/check.sh` on macOS or Linux, or `pwsh -File scripts/check.ps1` on Windows. Use `python3 scripts/package.py` in a clean checkout to build an offline ZIP with both CLIs, dependency notices, examples and a SHA-256 checksum. The script unpacks a candidate ZIP, runs both executables, renders and verifies the bundled WAV example, then writes the archive. It refuses to replace a previous package. With Python and jsonschema installed, `python3 scripts/check-schema.py` checks the schema and examples. See [engineering acceptance](docs/acceptance.md) for the release scope.
 
 RiffPaw source is distributed under the [MIT license](LICENSE). FFmpeg and ffprobe are separate programs. Source builds use the versions pinned in Cargo.lock.

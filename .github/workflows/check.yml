@@ -24,3 +24,28 @@ jobs:
           sh examples/demo.sh
           target/release/riffpaw render examples/dialogue.json
           target/release/riffpaw verify examples/dialogue.json
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CARGO_HOME: ${{ github.workspace }}/.tools/cargo
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Windows tools
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          choco install ffmpeg -y --no-progress
+          ffmpeg -version
+          ffprobe -version
+          rustup component add rustfmt clippy
+          cargo fetch --locked
+      - name: Verify Windows CLI and media edits offline
+        shell: pwsh
+        run: ./scripts/check.ps1
+      - name: Build and check the extracted Windows bundle
+        shell: pwsh
+        run: python scripts/package.py

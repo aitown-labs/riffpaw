@@ -115,7 +115,7 @@ fn separate_caption_directory_and_aliased_inputs() {
         run(d, &["verify", "edit.json"], false)["error"]["code"],
         "invalid_subtitles"
     );
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         fs::hard_link(d.join("in.srt"), d.join("alias.srt")).unwrap();
         job(d, spec("alias.srt"));
