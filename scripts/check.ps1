@@ -21,14 +21,16 @@ try {
     $env:TMP = $env:TEMP
     [void][IO.Directory]::CreateDirectory($env:TEMP)
 
-    function Invoke-CheckedCargo {
-        & cargo @args
-        if ($LASTEXITCODE -ne 0) { throw "cargo $args failed ($LASTEXITCODE)" }
-    }
-    Invoke-CheckedCargo fmt --all --check
-    Invoke-CheckedCargo clippy --workspace --offline --locked --all-targets -- -D warnings
-    Invoke-CheckedCargo test --workspace --offline --locked
-    Invoke-CheckedCargo build --workspace --offline --locked --release
+    # Keep the compiler argument separator on a native command line.
+    # PowerShell consumes an unquoted -- when calling a script function.
+    cargo fmt --all --check
+    if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed ($LASTEXITCODE)" }
+    cargo clippy --workspace --offline --locked --all-targets '--' -D warnings
+    if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed ($LASTEXITCODE)" }
+    cargo test --workspace --offline --locked
+    if ($LASTEXITCODE -ne 0) { throw "cargo test failed ($LASTEXITCODE)" }
+    cargo build --workspace --offline --locked --release
+    if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
 } finally {
     foreach ($key in $original.Keys) {
         [Environment]::SetEnvironmentVariable($key, $original[$key])
