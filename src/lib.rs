@@ -107,7 +107,7 @@ struct Error {
     code: &'static str,
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    details: Option<goal::Fit>,
+    details: Option<Value>,
 }
 impl Error {
     fn new(code: &'static str, message: String) -> Self {
@@ -342,7 +342,13 @@ fn edit_wav(
         report["fit"] = json!(fit);
     }
     let trim = if let Some(master) = &job.master {
-        master::plan(&mut wav, &cuts, master, &mut report)?
+        master::plan(
+            &mut wav,
+            &cuts,
+            master,
+            &mut report,
+            delivery.mode == Mode::Plan,
+        )?
     } else {
         0.
     };

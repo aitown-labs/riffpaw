@@ -152,6 +152,14 @@ with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="Setup ") as tm
     if (len(server["args"]) != 3 or server["args"][:2] != ["mcp", "--root"]
             or not Path(server["args"][2]).samefile(dest / "media")):
         raise SystemExit("Unexpected MCP root or render permission")
+    for name in files:
+        if (dest / name).read_bytes() != payload[name]:
+            raise SystemExit("Installed file differs from package: " + name)
+    if sorted(p.name for p in (dest / "media").iterdir()) != ["edit.json", "riff.srt", "riff.wav"]:
+        raise SystemExit("Unexpected demo media")
+    plan = json.loads(subprocess.check_output([server["command"], "plan", "docs/assets/edit.json"], cwd=dest))
+    if plan["expected_ms"] != 6000:
+        raise SystemExit("Installed demo paths are broken")
     if subprocess.run(command, capture_output=True).returncode == 0:
         raise SystemExit("Installer would overwrite an existing folder")
     damaged = Path(tmp) / archive.name

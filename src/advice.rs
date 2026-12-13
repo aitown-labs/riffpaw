@@ -105,14 +105,51 @@ impl Review {
         if let Some(pauses) = pauses {
             let packed = translate(cuts, pauses, false);
             let mut leading = 0;
-            for [a, b] in packed {
+            for &[a, b] in &packed {
                 if a != leading {
                     break;
                 }
                 leading = b;
             }
-            if leading >= 250 {
-                let mut warning = json!({"code":"leading_pause","output_ms":leading,"suggestion":"Review the opening pause, protected speech, captions and prefix lock."});
+            let duration: u64 = cuts.iter().map(|[a, b]| b - a).sum();
+            let mut tail = duration;
+            for &[a, b] in packed.iter().rev() {
+                if b != tail {
+                    break;
+                }
+                tail = a;
+            }
+            for (code, span) in [
+                ("leading_pause", [0, leading]),
+                ("trailing_pause", [tail, duration]),
+            ] {
+                let len = span[1] - span[0];
+                if len < 250 {
+                    continue;
+                }
+                let mut warning = json!({"code":code,"output_ms":len,"suggestion":"Review the pause, protected speech, captions and prefix lock."});
+                let source = translate(cuts, &[span], true);
+                if let Some(t) = &job.transcript {
+                    // Report only the overlap to audition, never a replacement cue
+                    // timing. A detected pause can still contain quiet words.
+                    let mut cues = Vec::new();
+                    for (i, cue) in t.cues.iter().flatten().enumerate() {
+                        let [a, b] = cue.range_ms;
+                        if let Some(&[x, y]) = source.iter().find(|&&[x, y]| x < b && a < y) {
+                            cues.push(json!({"source_index":i+1,"range_ms":[a,b],
+                                "pause_overlap_ms":[a.max(x),b.min(y)],"protected":t.protect.contains(&(i+1))}));
+                        }
+                    }
+                    if !cues.is_empty() {
+                        warning["cue_count"] = json!(cues.len());
+                        if code == "trailing_pause" {
+                            cues.reverse();
+                        }
+                        cues.truncate(8);
+                        warning["review_cues"] = json!(cues);
+                        warning["suggestion"] = json!("Listen to these source intervals and check cue timing before re-planning. Keep quiet words and protected captions intact.");
+                    }
+                }
                 if !job.trim_edges && job.goal.as_ref().is_none_or(|g| g.lock_prefix_ms == 0) {
                     warning["suggested_patch"] = json!({"trim_edges":true});
                 }
@@ -128,6 +165,29 @@ impl Review {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_both_pauses_on_the_original_caption_clock_without_retiming() {
+        let job = edge_job();
+        let mut result = json!({});
+        Review::default().report(
+            &job,
+            &[[3000, 4000]],
+            Some(&[[2800, 3300], [3600, 4500]]),
+            &mut result,
+        );
+        let warnings = &result["warnings"];
+        assert_eq!(warnings[0]["output_ms"], 300);
+        assert_eq!(warnings[1]["code"], "trailing_pause");
+        assert_eq!(warnings[1]["output_ms"], 400);
+        for (i, overlap) in [[3000, 3300], [3600, 4000]].iter().enumerate() {
+            let cue = &warnings[i]["review_cues"][0];
+            assert_eq!(cue["source_index"], 2);
+            assert_eq!(cue["pause_overlap_ms"], json!(overlap));
+            assert_eq!(cue["protected"], true);
+            assert!(warnings[i].get("suggested_patch").is_none());
+        }
+    }
 
     fn edge_job() -> Job {
         serde_json::from_value(json!({"input":"in.wav","output":"out.wav","speech_guard":true,"trim_edges":true,

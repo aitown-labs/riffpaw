@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
 };
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Master {
     pub target_lufs: Option<f64>,
@@ -23,7 +23,7 @@ pub struct Master {
     #[serde(default)]
     pub tracks: Vec<Track>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Track {
     pub input: PathBuf,
@@ -31,18 +31,27 @@ pub struct Track {
     #[serde(default)]
     pub start_ms: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EqBand {
     pub hz: f64,
     pub gain_db: f64,
     pub q: f64,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Compressor {
     pub threshold_db: f64,
     pub ratio: f64,
+}
+
+fn quantize(value: f64, scale: f64, clipped: &mut u64) -> i16 {
+    let scaled = (value * scale).round();
+    let sample = scaled as i16;
+    if f64::from(sample) != scaled {
+        *clipped += 1;
+    }
+    sample
 }
 
 fn linear(db: f64) -> f64 {
@@ -257,6 +266,29 @@ impl Wav {
         meter.finish()
     }
 
+    /// Measure the same 16-bit samples as write_master without creating a file.
+    pub fn measure_master_output(
+        &mut self,
+        cuts: &[Interval],
+        master: &Master,
+        trim_db: f64,
+    ) -> Result<(Loudness, u64)> {
+        if !trim_db.is_finite() {
+            return Err(invalid("invalid final gain"));
+        }
+        let mut meter = Meter::new(self.info.sample_rate, self.info.channels)?;
+        let scale = linear(trim_db) * 32768.;
+        let mut clipped = 0;
+        self.process(cuts, master, |frame| {
+            let mut pcm = [0.; 2];
+            for (i, v) in frame.iter().enumerate() {
+                pcm[i] = f64::from(quantize(*v, scale, &mut clipped)) / 32768.;
+            }
+            meter.push(&pcm[..frame.len()])
+        })?;
+        Ok((meter.finish()?, clipped))
+    }
+
     pub fn write_master<W: Write + Seek>(
         &mut self,
         output: W,
@@ -280,11 +312,7 @@ impl Wav {
         let trim = linear(trim_db) * 32768.;
         self.process(cuts, master, |frame| {
             for v in frame {
-                let scaled = (v * trim).round();
-                let sample = scaled as i16;
-                if f64::from(sample) != scaled {
-                    clipped_samples += 1;
-                }
+                let sample = quantize(*v, trim, &mut clipped_samples);
                 peak = peak.max(sample.unsigned_abs());
                 writer.write_sample(sample)?;
             }

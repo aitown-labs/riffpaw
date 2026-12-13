@@ -66,7 +66,7 @@ impl Goal {
                 message:
                     "Set goal.duration_ms to details.nearest_ms or revise the pause constraints"
                         .into(),
-                details: Some(fit),
+                details: Some(serde_json::json!(fit)),
             });
         }
         let needed = duration - self.duration_ms;
@@ -126,7 +126,10 @@ mod tests {
                 if !(minimum..=29).contains(&target) {
                     let err = result.unwrap_err();
                     assert_eq!(err.code, "infeasible_duration");
-                    assert_eq!(err.details.unwrap().nearest_ms, target.clamp(minimum, 29));
+                    assert_eq!(
+                        err.details.unwrap()["nearest_ms"],
+                        target.clamp(minimum, 29)
+                    );
                     continue;
                 }
                 let (cuts, fit) = result.unwrap();
@@ -150,6 +153,7 @@ mod tests {
             .fit(&[[0, 4012], [5207, 10399], [11473, 16666]], 16666)
             .unwrap_err();
         let fit = err.details.unwrap();
-        assert_eq!((fit.minimum_ms, fit.difference_ms), (15592, 592));
+        assert_eq!(fit["minimum_ms"], 15592);
+        assert_eq!(fit["difference_ms"], 592);
     }
 }

@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.0-preview.4
+
+- Test limiter settings for native WAV peak conflicts during planning. Offer a field-level patch only after measuring the predicted 16-bit samples at the original loudness and ceiling.
+- Identify original caption positions and source intervals to audition at both ends of a pause edit.
+- Install documentation and examples alongside the CLI while keeping MCP scoped to the demo media.
+
 ## 1.1.0-preview.3
 
 - Review likely speech loss and leading pauses before export. Check short detector overlaps at explicitly dropped outer cues and report any release of protection.

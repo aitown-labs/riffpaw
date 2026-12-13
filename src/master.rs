@@ -24,7 +24,13 @@ pub fn resolve_paths(master: &mut Master, base: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn plan(wav: &mut Wav, cuts: &[[u64; 2]], master: &Master, report: &mut Value) -> Result<f64> {
+pub fn plan(
+    wav: &mut Wav,
+    cuts: &[[u64; 2]],
+    master: &Master,
+    report: &mut Value,
+    suggest: bool,
+) -> Result<f64> {
     let before = wav
         .measure_edit(cuts, master)
         .map_err(|e| Error::new("invalid_master", e.to_string()))?;
@@ -41,10 +47,27 @@ pub fn plan(wav: &mut Wav, cuts: &[[u64; 2]], master: &Master, report: &mut Valu
         if let Some(max_gain) = headroom {
             if desired > max_gain + 0.02 {
                 let safe = ((lufs + max_gain) * 10.).floor() / 10.;
-                return fail(
-                    "peak_conflict",
-                    format!("Reduce target_lufs to {safe:.1} or lower, or compress the mix first"),
-                );
+                let fallback = (-40.0..=-5.).contains(&safe).then_some(safe);
+                let mut details = json!({"before_trim":before, "target_lufs":target,
+                    "ceiling_dbtp":ceiling, "required_gain_db":(desired*100.).round()/100.,
+                    "peak_excess_db":((desired-max_gain-0.02)*100.).round()/100., "safe_target_lufs":fallback,
+                    "trials":0, "search_status":"plan_required"});
+                if suggest {
+                    let status = search_limiter(wav, cuts, master, desired, &mut details);
+                    details["search_status"] = json!(status);
+                }
+                let message = if details.get("suggested_patch").is_some() {
+                    "Review the limiter and predicted dynamics. Merge the suggested field into master and re-plan before rendering.".into()
+                } else if let Some(value) = fallback {
+                    format!("Reduce target_lufs to {value:.1} or lower within range, or compress the mix first")
+                } else {
+                    "Compress the mix and re-plan".into()
+                };
+                return Err(Error {
+                    code: "peak_conflict",
+                    message,
+                    details: Some(details),
+                });
             }
         }
         desired.min(headroom.unwrap_or(desired))
@@ -53,6 +76,72 @@ pub fn plan(wav: &mut Wav, cuts: &[[u64; 2]], master: &Master, report: &mut Valu
     };
     report["master"] = json!({"before_trim":before,"trim_db":(gain*100.).round()/100.,"target_lufs":master.target_lufs,"ceiling_dbtp":ceiling});
     Ok(gain)
+}
+
+// True peak can change non-monotonically after limiting. Try lighter settings
+// first and reserve one pass for checking the final quantized samples.
+fn search_limiter(
+    wav: &mut Wav,
+    cuts: &[[u64; 2]],
+    master: &Master,
+    desired: f64,
+    details: &mut Value,
+) -> &'static str {
+    const MARGIN: f64 = 0.20;
+    let Some(target) = master.target_lufs else {
+        return "unmeasurable";
+    };
+    let ceiling = master.ceiling_dbtp.unwrap_or(-1.);
+    let Ok(frames) = wav.output_frames(cuts) else {
+        return "measurement_failed";
+    };
+    let work =
+        u64::from(frames) * u64::from(wav.info().channels) * (1 + master.tracks.len() as u64);
+    let mut passes = 120_000_000 / work.max(1);
+    let mut trial = master.clone();
+    let start = ((ceiling - desired - MARGIN) * 2.).floor() / 2.;
+    let start = start.min(master.limiter_dbfs.unwrap_or(0.) - 0.5).max(-36.);
+    for (i, offset) in [0., 0.5, 1., 1.5, 2., 3., 4.5, 6., 9., 12.]
+        .into_iter()
+        .enumerate()
+    {
+        let limit = (start - offset).max(-36.);
+        if master.limiter_dbfs == Some(limit) {
+            break;
+        }
+        if passes < 2 {
+            return "budget_exhausted";
+        }
+        trial.limiter_dbfs = Some(limit);
+        details["trials"] = json!(i + 1);
+        passes -= 1;
+        let Ok(mix) = wav.measure_edit(cuts, &trial) else {
+            return "measurement_failed";
+        };
+        if let (Some(lufs), Some(peak)) = (mix.integrated_lufs, mix.true_peak_dbtp) {
+            let gain = target - lufs;
+            if peak + gain <= ceiling - MARGIN {
+                passes -= 1;
+                let Ok((pcm, clipped)) = wav.measure_master_output(cuts, &trial, gain) else {
+                    return "measurement_failed";
+                };
+                if clipped == 0
+                    && pcm
+                        .integrated_lufs
+                        .is_some_and(|l| (l - target).abs() <= 0.3)
+                    && pcm.true_peak_dbtp.is_some_and(|p| p <= ceiling - MARGIN)
+                {
+                    details["predicted"] = json!(pcm);
+                    details["suggested_patch"] = json!({"master":{"limiter_dbfs":limit}});
+                    return "verified_pcm16";
+                }
+            }
+        }
+        if limit == -36. {
+            break;
+        }
+    }
+    "no_verified_candidate"
 }
 
 pub fn verify(output: &mut Wav, master: &Master, clipped: u64) -> Result<Loudness> {

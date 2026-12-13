@@ -11,7 +11,7 @@ import sys
 import urllib.request
 import zipfile
 
-VERSION = "1.1.0-preview.3"
+VERSION = "1.1.0-preview.4"
 BASE = f"https://github.com/aitown-labs/riffpaw/releases/download/v{VERSION}/"
 TARGETS = {
     ("Darwin", "arm64"): "aarch64-apple-darwin",
@@ -73,9 +73,17 @@ def install():
     programs = ["bin/riffpaw" + ext, "bin/riffpaw-audio" + ext]
     media = dest / "media"
     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
-        # Only fixed names become paths. Keep the verified ZIP for notices and docs.
-        files = programs + ["LICENSE", "THIRD-PARTY.txt", "QUICKSTART.md"]
-        files += ["docs/assets/" + f for f in ("riff.wav", "riff.srt", "edit.json")]
+        # Only fixed names become paths. Keep docs and examples outside the MCP root.
+        files = programs + ["LICENSE", "THIRD-PARTY.txt", "QUICKSTART.md", "README.md",
+                            "CHANGELOG.md", "scripts/benchmark.py", "scripts/install.py"]
+        files += ["docs/" + f for f in ("acceptance.md", "brand.md", "contract.md",
+                                        "harness.md", "index.html", "job.schema.json")]
+        files += ["docs/assets/" + f for f in ("after.wav", "banner.png", "demo.mp4", "demo.vtt",
+                                               "edit.json", "icon.png", "mark.svg", "poster.png",
+                                               "riff.srt", "riff.wav")]
+        files += ["examples/" + f for f in ("audio.json", "demo.sh", "dialogue.json", "dialogue.srt",
+                                            "fit.json", "master.json", "pauses.json", "preview.sh",
+                                            "speech.json")]
         entries = [bundle.getinfo(prefix + "/" + f) for f in files]
         if sum(e.file_size for e in entries) > LIMIT:
             raise ValueError("Unexpected package size")
@@ -85,11 +93,16 @@ def install():
         with (dest / name).open("xb") as out:
             out.write(data)
         for path, entry in zip(files, entries):
-            output = media / Path(path).name if path.startswith("docs/") else dest / path
+            output = dest / path
+            output.parent.mkdir(parents=True, exist_ok=True)
+            contents = bundle.read(entry)
             with output.open("xb") as out:
-                out.write(bundle.read(entry))
-            if path in programs and os.name != "nt":
+                out.write(contents)
+            if (path in programs or path.endswith(".sh")) and os.name != "nt":
                 output.chmod(0o755)
+            if path in ("docs/assets/riff.wav", "docs/assets/riff.srt", "docs/assets/edit.json"):
+                with (media / output.name).open("xb") as out:
+                    out.write(contents)
 
     def run(*command):
         return json.loads(subprocess.check_output([dest / programs[0], *command], cwd=dest))

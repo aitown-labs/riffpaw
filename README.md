@@ -2,17 +2,19 @@
 
 ![RiffPaw — Audio and video editing for AI agents](docs/assets/banner.png)
 
-**1.1.0-preview.3** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0-preview.4** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
 
 A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budget and it finds cuts in quiet passages or reports how close it can get. Describe the edit in JSON. The CLI probes the source, resolves cuts, renders locally and checks the output before publishing the file. Speech detection runs locally with a bundled detector. No separate model download or cloud account is required.
 
 [Watch the 23-second edit](docs/assets/demo.mp4) · [Original riff](docs/assets/riff.wav) · [Edited riff](docs/assets/after.wav) · [Homepage source](docs/index.html)
 
+For WAV mastering conflicts, [review a measured limiter proposal](docs/contract.md#mastering-recovery) and re-plan before exporting.
+
 ## Try it without a build
 
-[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.3/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. [Setup guide](docs/harness.md#local-setup). Manual extraction below works without Python.
+[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.4/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. [Setup guide](docs/harness.md#local-setup). Manual extraction below works without Python.
 
-[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.3) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
+[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.4) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
 
 | macOS and Linux | Windows PowerShell |
 |---|---|

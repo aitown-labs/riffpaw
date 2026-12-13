@@ -500,3 +500,45 @@ fn speech_guard_is_opt_in_and_rejects_ambiguous_edits() {
     );
     assert!(!d.join("out.wav").exists());
 }
+
+#[test]
+fn peak_conflict_offers_only_a_replayable_measured_limiter() {
+    let tmp = tempdir().unwrap();
+    let d = tmp.path();
+    write_wave(
+        d,
+        48000,
+        2,
+        16,
+        (0..96000).flat_map(|i| {
+            let sample = if i == 24000 {
+                32000
+            } else {
+                (1500. * (i as f64 * 0.1).sin()) as i32
+            };
+            [sample, sample / 2]
+        }),
+    );
+    let mut spec = json!({"keep_ms":[[100,1900]],"master":{"fade_in_ms":100,"limiter_dbfs":-1,"target_lufs":-16,"ceiling_dbtp":-1.5}});
+    job(d, spec.clone());
+    let failure = audio(d, "plan", "job.json", false);
+    assert_eq!(failure["error"]["code"], "peak_conflict");
+    let details = &failure["error"]["details"];
+    assert_eq!(details["search_status"], "verified_pcm16");
+    assert!((1..=10).contains(&details["trials"].as_u64().unwrap()));
+    assert!(!d.join("out.wav").exists());
+    let patch = &details["suggested_patch"]["master"];
+    assert_eq!(patch.as_object().unwrap().len(), 1);
+    spec["master"]["limiter_dbfs"] = patch["limiter_dbfs"].clone();
+    job(d, spec);
+    audio(d, "plan", "job.json", true);
+    let result = audio(d, "render", "job.json", true);
+    assert_eq!(result["master"]["after"], details["predicted"]);
+    audio(d, "verify", "job.json", true);
+    fs::rename(d.join("out.wav"), d.join("checked.wav")).unwrap();
+    job(d, json!({"master":{"target_lufs":-5,"ceiling_dbtp":-10}}));
+    let rejected = audio(d, "plan", "job.json", false);
+    let details = &rejected["error"]["details"];
+    assert_eq!(details["search_status"], "no_verified_candidate");
+    assert!(details.get("suggested_patch").is_none());
+}
