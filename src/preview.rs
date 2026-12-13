@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
 
 pub const USAGE: &str =
-    "preview INPUT SHEET.jpg [--frames 1..24] [--range-ms START END] [--scenes]";
+    "preview INPUT SHEET.jpg [--frames 1..24] [--range-ms START END] [--scenes] OR preview INPUT SHEET.jpg --srt FILE.srt --cues 1,3";
 pub const SCENES: &str = "scenes INPUT [--range-ms START END]";
 const MAX_SHOTS: usize = 128;
 
@@ -12,6 +12,8 @@ struct Options {
     frames: usize,
     span: Option<Range>,
     scenes: bool,
+    srt: Option<String>,
+    ids: Option<Vec<usize>>,
 }
 
 impl Options {
@@ -20,11 +22,41 @@ impl Options {
             frames: 12,
             span: None,
             scenes: detect_only,
+            ids: None,
+            srt: None,
         };
         let mut explicit_frames = false;
         let usage = || Error::new("usage", if detect_only { SCENES } else { USAGE }.into());
         while let Some((flag, rest)) = args.split_first() {
             match flag.as_str() {
+                "--srt" if !detect_only && opt.srt.is_none() => {
+                    let (srt, tail) = rest.split_first().ok_or_else(usage)?;
+                    if !Path::new(srt)
+                        .extension()
+                        .is_some_and(|x| x.eq_ignore_ascii_case("srt"))
+                    {
+                        return fail("invalid_transcript", "Choose an .srt file");
+                    }
+                    opt.srt = Some(srt.clone());
+                    args = tail;
+                }
+                "--cues" if !detect_only && opt.ids.is_none() => {
+                    let (value, tail) = rest.split_first().ok_or_else(usage)?;
+                    let ids = value
+                        .split(',')
+                        .take(25)
+                        .map(str::parse::<usize>)
+                        .collect::<std::result::Result<Vec<_>, _>>()
+                        .map_err(|_| usage())?;
+                    if ids.len() > 24 || ids[0] == 0 || ids.windows(2).any(|p| p[0] >= p[1]) {
+                        return fail(
+                            "invalid_cues",
+                            "Choose 1 to 24 increasing one-based cue positions",
+                        );
+                    }
+                    opt.ids = Some(ids);
+                    args = tail;
+                }
                 "--frames" if !detect_only && !explicit_frames => {
                     let (value, tail) = rest.split_first().ok_or_else(usage)?;
                     opt.frames = value.parse().map_err(|_| usage())?;
@@ -50,6 +82,17 @@ impl Options {
                 }
                 _ => return Err(usage()),
             }
+        }
+        if opt.srt.is_some() || opt.ids.is_some() {
+            if opt.srt.is_none()
+                || opt.ids.is_none()
+                || explicit_frames
+                || opt.scenes
+                || opt.span.is_some()
+            {
+                return Err(usage());
+            }
+            opt.frames = opt.ids.as_ref().unwrap().len();
         }
         Ok(opt)
     }
@@ -217,7 +260,30 @@ pub fn execute(cmd: &str, args: &[String], brief: bool) -> Result<Value> {
             "Choose a video source for preview or scenes",
         );
     }
-    let span = opt.span.unwrap_or([0, info.duration_ms]);
+    let targets = if let (Some(srt), Some(ids)) = (&opt.srt, &opt.ids) {
+        let cues = crate::transcript::read_srt(Path::new(srt))?;
+        let mut ranges = vec![];
+        for id in ids {
+            let Some(cue) = cues
+                .get(id - 1)
+                .filter(|c| c.range_ms[1] <= info.duration_ms)
+            else {
+                return fail(
+                    "invalid_cues",
+                    format!("Cue {id} is missing or outside the video"),
+                );
+            };
+            ranges.push(cue.range_ms);
+        }
+        Some(ranges)
+    } else {
+        None
+    };
+    let span = targets
+        .as_ref()
+        .map(|t| [t[0][0], t.last().unwrap()[1]])
+        .or(opt.span)
+        .unwrap_or([0, info.duration_ms]);
     if span[0] >= span[1] || span[1] > info.duration_ms {
         return fail(
             "invalid_range",
@@ -229,12 +295,17 @@ pub fn execute(cmd: &str, args: &[String], brief: bool) -> Result<Value> {
         return Ok(json!({"ok":true,"range_ms":span,"scenes_ms":shots}));
     };
     let available = (((span[1] - span[0]) as f64 * info.fps / 1000.).ceil() as usize).max(1);
-    let budget = if shots.is_some() {
+    let budget = if shots.is_some() || targets.is_some() {
         opt.frames
     } else {
         opt.frames.min(available)
     };
-    let (expr, count) = selector(span, budget, shots.as_deref(), info.frame_ms);
+    let (expr, count) = selector(
+        span,
+        budget,
+        targets.as_deref().or(shots.as_deref()),
+        info.frame_ms,
+    );
     let cols = match count {
         1..=3 => count,
         4 => 2,
@@ -280,6 +351,14 @@ pub fn execute(cmd: &str, args: &[String], brief: bool) -> Result<Value> {
     if times.is_empty() {
         return fail("no_frames", "No frame in this interval. Widen --range-ms");
     }
+    if let Some(ranges) = &targets {
+        if times.len() != count || ranges.iter().zip(&times).any(|([a, b], t)| t < a || t >= b) {
+            return fail(
+                "no_frames",
+                "One or more cues have no matching video frame. Review their timings.",
+            );
+        }
+    }
     if times.len() > count {
         return fail("verification_failed", "Too many timestamps for the preview");
     }
@@ -288,10 +367,15 @@ pub fn execute(cmd: &str, args: &[String], brief: bool) -> Result<Value> {
     tmp.persist_noclobber(dest)
         .map_err(|e| Error::new("publish_failed", e.error.to_string()))?;
     let mut report = json!({"ok":true,"output":args[1],"frames_ms":times,"columns":cols});
+    if let Some(ids) = &opt.ids {
+        report["cue_ids"] = json!(ids);
+    }
     if !brief {
         report["size"] = json!([w, h]);
         report["range_ms"] = json!(span);
-        report["sampling"] = json!(if opt.scenes {
+        report["sampling"] = json!(if targets.is_some() {
+            "cue_midpoints"
+        } else if opt.scenes {
             "scene_midpoints"
         } else {
             "uniform"

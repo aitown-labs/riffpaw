@@ -105,7 +105,7 @@ fn validate(cues: &[Cue], duration: u64) -> Result<()> {
     Ok(())
 }
 
-fn read_srt(path: &Path) -> Result<Vec<Cue>> {
+pub(crate) fn read_srt(path: &Path) -> Result<Vec<Cue>> {
     let raw = read_text(std::fs::File::open(source(path)?)?)?.replace("\r\n", "\n");
     let mut cues = Vec::new();
     for block in raw.trim_start_matches('\u{feff}').split("\n\n") {

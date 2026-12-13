@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.0-preview.3
+
+- Review likely speech loss and leading pauses before export. Check short detector overlaps at explicitly dropped outer cues and report any release of protection.
+- Sample exact SRT cue positions in CLI and MCP contact sheets. Return matching source timestamps or fail without publishing a sheet.
+- Add an optional portable installer for the three release targets with SHA-256 verification, a demo and a read-only MCP snippet.
+
 ## 1.1.0-preview.2
 
 - List media, sample a JPEG contact sheet, find shots, detect speech, analyze WAV, meter loudness and verify existing edits through read-only MCP tools. Export still requires explicit opt-in.

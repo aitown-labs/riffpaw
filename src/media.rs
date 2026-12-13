@@ -24,6 +24,8 @@ pub struct Media {
     pub video_ms: Option<u64>,
     #[serde(skip)]
     pub offset_ms: i64,
+    #[serde(skip)]
+    pcm: Option<(u64, u64)>,
 }
 
 pub(crate) fn run(cmd: &mut Command) -> Result<String> {
@@ -81,7 +83,7 @@ fn ms(value: &Value) -> Option<i64> {
 
 pub fn inspect(path: &Path) -> Result<Media> {
     let fields = concat!(
-        "format=duration:stream=codec_type,codec_name,width,height,",
+        "format=duration:stream=codec_type,codec_name,sample_rate,channels,width,height,",
         "avg_frame_rate,duration,start_time:stream_disposition=attached_pic"
     );
     let raw = run(input("ffprobe", path).args(["-show_entries", fields, "-of", "json"]))?;
@@ -122,6 +124,12 @@ pub fn inspect(path: &Path) -> Result<Media> {
     Ok(Media {
         duration_ms,
         audio: audio.map(codec),
+        pcm: audio.and_then(|s| {
+            Some((
+                s["sample_rate"].as_str()?.parse().ok()?,
+                s["channels"].as_u64()?,
+            ))
+        }),
         video: video.map(codec),
         size: video.map(|s| {
             [
@@ -135,6 +143,38 @@ pub fn inspect(path: &Path) -> Result<Media> {
         video_ms,
         offset_ms,
     })
+}
+
+// Check the original channels without mixing or seeking across codec priming.
+// Fail closed on unsupported layouts, missing frames or decode errors.
+pub fn quiet_edge(path: &Path, [a, b]: Range, info: &Media) -> bool {
+    let Some((rate, channels)) = info.pcm else {
+        return false;
+    };
+    if !(8000..=192000).contains(&rate) || !(1..=2).contains(&channels) || a >= b || b - a > 128 {
+        return false;
+    }
+    let filter = format!("asetpts=PTS-STARTPTS,atrim=start={a}ms:end={b}ms");
+    let Ok(out) = input("ffmpeg", path)
+        .args(["-map", "0:a:0", "-af", &filter, "-f", "f32le", "pipe:1"])
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return false;
+    };
+    let n = (b - a) * rate / 1000;
+    if !out.status.success() || out.stdout.len() as u64 != n * channels * 4 {
+        return false;
+    }
+    let mut power = [0.; 2];
+    for (i, chunk) in out.stdout.as_chunks::<4>().0.iter().enumerate() {
+        let s = f64::from(f32::from_le_bytes(*chunk));
+        if !s.is_finite() || s.abs() > 0.0013 {
+            return false;
+        }
+        power[i % channels as usize] += s * s;
+    }
+    power.iter().all(|p| *p <= 1e-8 * n as f64)
 }
 
 pub fn speech(path: &Path, duration: u64) -> Result<Vec<Range>> {
@@ -315,6 +355,7 @@ mod tests {
     #[test]
     fn checks_each_stream_even_if_the_container_duration_matches() {
         let mut out = Media {
+            pcm: None,
             duration_ms: 2000,
             video_ms: Some(2000),
             audio_ms: Some(1600),

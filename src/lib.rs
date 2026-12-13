@@ -1,3 +1,4 @@
+mod advice;
 mod delivery;
 mod goal;
 mod harness;
@@ -180,7 +181,7 @@ fn edit(arg: &str, mode: Mode, backend: Backend) -> Result<Value> {
 // Scoped to a single job invocation. No files or prior sessions are cached.
 #[derive(Default)]
 struct Analysis {
-    speech: Option<Vec<Range>>,
+    review: Option<advice::Review>,
     pauses: Option<Vec<Range>>,
 }
 
@@ -285,17 +286,25 @@ fn edit_wav(
     analysis: &mut Analysis,
 ) -> Result<Value> {
     let duration = wav.info().duration_ms;
-    let spans = if job.speech_guard {
-        detect_once(&mut analysis.speech, || wav.speech().map_err(wav_error))?
-    } else {
-        vec![]
-    };
+    if analysis.review.is_none()
+        && (job.speech_guard
+            || (delivery.mode == Mode::Plan
+                && (job.goal.is_some() || job.trim_edges || job.shorten_pauses.is_some())))
+    {
+        analysis.review = Some(advice::Review::new(
+            job,
+            duration,
+            wav.speech().map_err(wav_error),
+            |range| wav.silent_edge(range).unwrap_or(false),
+        )?);
+    }
+    let review = analysis.review.clone().unwrap_or_default();
     let Resolved {
         cuts,
         fit,
         mut captions,
         protected,
-    } = job.resolve(duration, &spans, |p| {
+    } = job.resolve(duration, &review.guarded, |p| {
         detect_once(&mut analysis.pauses, || {
             let analysis = wav.analyze(p.threshold_db, p.min_ms).map_err(wav_error)?;
             if analysis.pause_count > 129 {
@@ -316,6 +325,7 @@ fn edit_wav(
     if job.speech_guard {
         report["speech_guard"] = speech_summary(&protected);
     }
+    review.report(job, &cuts, analysis.pauses.as_deref(), &mut report);
     if let Some(fit) = fit {
         if expected.abs_diff(fit.duration_ms) > 1 {
             return fail(
@@ -447,17 +457,25 @@ fn edit_media(
     } else {
         info.audio_ms.unwrap_or(info.duration_ms)
     };
-    let spans = if job.speech_guard {
-        detect_once(&mut analysis.speech, || media::speech(path, duration))?
-    } else {
-        vec![]
-    };
+    if analysis.review.is_none()
+        && (job.speech_guard
+            || (delivery.mode == Mode::Plan
+                && (job.goal.is_some() || job.trim_edges || job.shorten_pauses.is_some())))
+    {
+        analysis.review = Some(advice::Review::new(
+            job,
+            duration,
+            media::speech(path, duration),
+            |range| media::quiet_edge(path, range, &info),
+        )?);
+    }
+    let review = analysis.review.clone().unwrap_or_default();
     let Resolved {
         cuts,
         fit,
         mut captions,
         protected,
-    } = job.resolve(duration, &spans, |p| {
+    } = job.resolve(duration, &review.guarded, |p| {
         detect_once(&mut analysis.pauses, || media::detect(path, p, duration))
     })?;
     let expected = plan::validate_ranges(&cuts, duration, if video { info.frame_ms } else { 1 })?;
@@ -474,6 +492,7 @@ fn edit_media(
     if job.speech_guard {
         result["speech_guard"] = speech_summary(&protected);
     }
+    review.report(job, &cuts, analysis.pauses.as_deref(), &mut result);
     if let Some(fit) = fit {
         result["fit"] = json!(fit);
     }
@@ -663,6 +682,7 @@ fn compact(mut value: Value) -> Value {
                         | "duration_ms"
                         | "loudness"
                         | "speech_guard"
+                        | "warnings"
                         | "transcript"
                         | "fit"
                         | "clipped_samples"

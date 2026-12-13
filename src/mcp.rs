@@ -177,7 +177,12 @@ impl Session {
             "riffpaw_preview" => {
                 let req: mcp_tools::Preview = mcp_tools::args(args)?;
                 let path = self.file(Path::new(&req.input))?;
-                mcp_tools::image(&path, req)
+                let captions = req
+                    .srt
+                    .as_ref()
+                    .map(|s| self.file(Path::new(s)))
+                    .transpose()?;
+                mcp_tools::image(&path, req, captions.as_deref())
             }
             "riffpaw_verify" => {
                 let task = Task {

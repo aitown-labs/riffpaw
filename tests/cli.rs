@@ -650,6 +650,50 @@ fn rejects_bad_stdin_with_structured_errors() {
 }
 
 #[test]
+fn cue_previews_use_source_positions_and_reject_ambiguous_requests() {
+    let tmp = shots();
+    let d = tmp.path();
+    fs::write(d.join("dialogue.srt"),"10\n00:00:00,000 --> 00:00:00,400\nOne\n\n20\n00:00:00,700 --> 00:00:01,000\nTwo\n\n30\n00:00:01,300 --> 00:00:01,800\nThree\n").unwrap();
+    let sheet = invoke(
+        d,
+        &[
+            "--brief",
+            "preview",
+            "three shots.mp4",
+            "x.jpg",
+            "--srt",
+            "dialogue.srt",
+            "--cues",
+            "1,3",
+        ],
+        Value::Null,
+        true,
+    );
+    assert_eq!(sheet["cue_ids"], json!([1, 3]));
+    assert_eq!(sheet["frames_ms"], json!([200, 1560]));
+    for flags in [
+        vec!["--cues", "1,1"],
+        vec!["--cues", "0"],
+        vec!["--cues", "4"],
+        vec!["--cues", "3,1"],
+        vec!["--cues", "1", "--frames", "1"],
+        vec!["--cues", "2", "--scenes"],
+        vec![],
+    ] {
+        let mut args = vec![
+            "preview",
+            "three shots.mp4",
+            "bad.jpg",
+            "--srt",
+            "dialogue.srt",
+        ];
+        args.extend(flags);
+        invoke(d, &args, Value::Null, false);
+        assert!(!d.join("bad.jpg").exists());
+    }
+}
+
+#[test]
 fn mcp_readonly_preview_returns_one_image_and_no_output_files() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let dir = tempdir().unwrap();
@@ -673,11 +717,15 @@ fn mcp_readonly_preview_returns_one_image_and_no_output_files() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
+    fs::write(d.join("dialogs.srt"),"10\n00:00:00,000 --> 00:00:00,400\nOne\n\n20\n00:00:00,700 --> 00:00:01,000\nTwo\n\n30\n00:00:01,300 --> 00:00:01,800\nThree\n").unwrap();
     let mut input = child.stdin.take().unwrap();
     for req in [
         json!({"id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
         json!({"id":2,"method":"tools/call","params":{"name":"riffpaw_preview","arguments":{"input":"take.mp4","frames":3,"range_ms":[200,1800]}}}),
         json!({"id":3,"method":"tools/call","params":{"name":"riffpaw_scenes","arguments":{"input":"take.mp4"}}}),
+        json!({"id":4,"method":"tools/call","params":{"name":"riffpaw_preview","arguments":{"input":"take.mp4","srt":"dialogs.srt","cue_ids":[1,3]}}}),
+        json!({"id":5,"method":"tools/call","params":{"name":"riffpaw_preview","arguments":{"input":"take.mp4","srt":"../dialogs.srt","cue_ids":[1]}}}),
+        json!({"id":6,"method":"tools/call","params":{"name":"riffpaw_preview","arguments":{"input":"take.mp4","srt":"dialogs.srt","cue_ids":[1,2,3,4,5,6,7,8,9]}}}),
     ] {
         let mut req = req;
         req["jsonrpc"] = json!("2.0");
@@ -702,5 +750,11 @@ fn mcp_readonly_preview_returns_one_image_and_no_output_files() {
         .unwrap();
     assert!(image.starts_with(&[255, 216]) && image.ends_with(&[255, 217]));
     assert!(responses[2]["result"]["structuredContent"]["scenes_ms"].is_array());
-    assert_eq!(fs::read_dir(d).unwrap().count(), 1);
+    assert_eq!(
+        responses[3]["result"]["structuredContent"]["cue_ids"],
+        json!([1, 3])
+    );
+    assert_eq!(responses[4]["result"]["isError"], true);
+    assert_eq!(responses[5]["result"]["isError"], true);
+    assert_eq!(fs::read_dir(d).unwrap().count(), 2);
 }

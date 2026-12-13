@@ -2,7 +2,7 @@
 
 ![RiffPaw — Audio and video editing for AI agents](docs/assets/banner.png)
 
-**1.1.0-preview.2** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0-preview.3** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
 
 A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budget and it finds cuts in quiet passages or reports how close it can get. Describe the edit in JSON. The CLI probes the source, resolves cuts, renders locally and checks the output before publishing the file. Speech detection runs locally with a bundled detector. No separate model download or cloud account is required.
 
@@ -10,7 +10,9 @@ A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budge
 
 ## Try it without a build
 
-[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.2) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
+[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.3/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. [Setup guide](docs/harness.md#local-setup). Manual extraction below works without Python.
+
+[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.3) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
 
 | macOS and Linux | Windows PowerShell |
 |---|---|
@@ -145,6 +147,7 @@ For a WAV example, put a spoken recording in `output/voice.wav` and run `./targe
 
 - `speech` returns half-open source ranges in `speech_ms`. The summary reports their total protected length and count. `--brief` omits the range list. Guarded edits summarize the intervals still protected under `speech_guard`.
 - [Earshot](https://docs.rs/earshot/2.0.0/earshot/) runs locally on 16 ms frames at 16 kHz. RiffPaw checks the two channels separately and boosts quiet frames only during analysis. Two consecutive scores of at least 0.4 protect the corresponding audio plus 64 ms before and 32 ms after. Overlapping intervals merge. The scan stops with an error above 8192 intervals.
+- Plans with automatic pause edits can flag potential speech cuts even when protection is off. Check `warnings` before running. When trimming after an explicit drop, a short near-silent detector tail can be released at the new edge under [these conditions](docs/contract.md#boundary-review).
 - The planner subtracts detected speech from quiet passages before applying the minimum pause length and padding. It checks that every protected interval remains in the resolved cuts. With a time goal, `infeasible_duration` includes the nearest target under those constraints. To remove spoken mistakes deliberately, set `transcript.allow_speech_edits` to true with explicit `drop` or `keep_only`. Without this opt-in, detected speech stays protected even from explicit deletions. Automatic repeat removal always respects protected speech.
 - Set `trim_edges: true` to remove eligible leading and trailing silence exposed by transcript edits. This runs before time fitting. Used alone, it leaves interior pauses unchanged. See [editing rules](docs/contract.md).
 - This is voice activity detection. It produces no transcript or word boundaries. Music and noise can trigger false positives. Very quiet speech can still be missed. Zero detections leave the level-based edit unchanged. Check important recordings by ear. Encoded sources require an extra FFmpeg decoding pass, streamed locally.
@@ -183,6 +186,8 @@ echo '{"input":"talk.mp4","output":"voice.wav","keep_ms":[[3000,4000],[0,500]],"
 - MP4 output uses H.264 and optional AAC at a constant video frame rate derived from the input average. WAV output extracts or edits audio as 16-bit PCM. Only the first audio and first non-cover video are used. Subtitles and chapters are omitted.
 
 ## Video previews for agents
+
+For a subtitle check, use `riffpaw preview talk.mp4 picks.jpg --srt talk.srt --cues 2,3,4,5`. The result pairs each original cue position with a decoded timestamp. See [cue previews and planning warnings](docs/harness.md#review-before-export).
 
 The combined binary uses FFmpeg with the metadata, scdet, tile and drawtext filters, MJPEG encoding and a system font. Run `sh examples/preview.sh` after the release build for a self-contained four-shot example.
 

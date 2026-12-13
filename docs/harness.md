@@ -1,8 +1,20 @@
 # Agent editing with RiffPaw
 
-[Download the preview](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.2). Choose the ZIP for your CPU and OS and its matching `.zip.sha256`. From the download folder compare the SHA-256 digest before extracting. On macOS use `shasum -a 256 -c NAME.zip.sha256`, on Linux use `sha256sum -c NAME.zip.sha256`, and on Windows compare `(Get-FileHash .\NAME.zip).Hash` with the first field in `Get-Content .\NAME.zip.sha256`. Replace NAME with the actual filename. The preview has no publisher signature or macOS notarization. Follow your device's trust policy.
+[Download the preview](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.3). Choose the ZIP for your CPU and OS and its matching `.zip.sha256`. From the download folder compare the SHA-256 digest before extracting. On macOS use `shasum -a 256 -c NAME.zip.sha256`, on Linux use `sha256sum -c NAME.zip.sha256`, and on Windows compare `(Get-FileHash .\NAME.zip).Hash` with the first field in `Get-Content .\NAME.zip.sha256`. Replace NAME with the actual filename. The preview has no publisher signature or macOS notarization. Follow your device's trust policy.
 
 Run from the extracted directory. On Windows substitute `.\bin\riffpaw.exe` for `./bin/riffpaw`. Local WAV edits work offline. Video and compressed media need compatible FFmpeg and ffprobe executables on the calling process's PATH.
+
+## Local setup
+
+[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.3/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. The installer selects the build, checks the ZIP against its release checksum, runs the offline demo and prepares `RiffPaw-1.1.0-preview.3` in the current directory. Use `--dest NEW_FOLDER` to change it. For offline setup pass `--archive PATH_TO_ZIP` with the matching checksum beside it. Checksums from the same release detect corruption. They do not authenticate the publisher.
+
+Open that folder. The CLI lives in `bin`, demo inputs in `media`, and full documentation and licenses in the retained ZIP. Merge the riffpaw entry in `mcp-config.json` into a compatible client and reconnect. It uses absolute paths to the installed binary and the dedicated media folder. Regenerate after moving either one. The installer never changes PATH, client settings or an existing installation. Keep the snippet private. To uninstall, disconnect the entry and move your media out before removing this folder.
+
+## Review before export
+
+Use `riffpaw preview talk.mp4 picks.jpg --srt talk.srt --cues 2,3,4,5` or call `riffpaw_preview` with `{"input":"talk.mp4","srt":"talk.srt","cue_ids":[2,3,4,5]}`. Choose increasing one-based source positions, up to 24 in the CLI or 8 over MCP. Omit frames, scene and range options. Read `cue_ids` and `frames_ms` in parallel. Each tile samples near a midpoint or the start of a very short cue. Missing frames or invalid positions fail the request. A frame cannot establish that two readings sound identical.
+
+Inspect `warnings` even in brief plans. Review source ranges, listen to quiet passages and use `suggested_patch` as a proposed change. Re-plan after any edit. See [boundary review](contract.md#boundary-review).
 
 ## Try the editing cycle
 
@@ -37,7 +49,7 @@ Merge the printed `mcpServers.riffpaw` entry into the client's existing MCP conf
 | Tool | Arguments | Result |
 |---|---|---|
 | riffpaw_list | `{}` or `{"limit":20,"after":"a.wav"}` | Media and SRT names, sorted. Pass next_after as after until null. Limit defaults to 50 and caps at 100 |
-| riffpaw_preview | `{"input":"talk.mp4","frames":4,"range_ms":[0,2000]}` | One JPEG image block and timestamps. Uniform sampling, 1–8 frames, default 4. Optional range. No saved sheet |
+| riffpaw_preview | `{"input":"talk.mp4","frames":4,"range_ms":[0,2000]}` | One JPEG image block and timestamps. Uniform sampling, 1–8 frames, default 4. Optional range. For caption sampling use srt and cue_ids instead. No saved sheet |
 | riffpaw_scenes | `{"input":"talk.mp4"}` | Detected shots in source time |
 | riffpaw_speech | `{"input":"riff.wav","brief":true}` | Local speech detection |
 | riffpaw_analyze | `{"input":"riff.wav"}` | PCM WAV levels and pauses |

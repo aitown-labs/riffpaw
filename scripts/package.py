@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -53,7 +54,7 @@ for binary in ("riffpaw", "riffpaw-audio"):
 for name in ("README.md","LICENSE","CHANGELOG.md","QUICKSTART.md"):
     files[name] = Path(name)
 for pattern in (
-    "scripts/benchmark.py", "docs/*.md", "docs/*.json", "docs/index.html", "docs/assets/*",
+    "scripts/install.py", "scripts/benchmark.py", "docs/*.md", "docs/*.json", "docs/index.html", "docs/assets/*",
     "examples/*.json", "examples/*.srt", "examples/*.sh",
 ):
     for file in sorted(ROOT.glob(pattern)):
@@ -140,4 +141,25 @@ with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp") as staging:
         f.write(candidate.read_bytes())
 with digest.open("x") as f:
     f.write(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
+with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="Setup ") as tmp:
+    dest = Path(tmp) / "local"
+    command = [sys.executable, "-I", "scripts/install.py", "--dest", dest, "--archive", archive]
+    result = json.loads(subprocess.check_output(command))
+    config = json.loads(Path(result["read_only_mcp_config"]).read_text(encoding="utf-8"))
+    server = config["mcpServers"]["riffpaw"]
+    if result["status"] != "verified" or not Path(server["command"]).samefile(dest / "bin" / ("riffpaw" + EXE)):
+        raise SystemExit("Portable installation failed")
+    if (len(server["args"]) != 3 or server["args"][:2] != ["mcp", "--root"]
+            or not Path(server["args"][2]).samefile(dest / "media")):
+        raise SystemExit("Unexpected MCP root or render permission")
+    if subprocess.run(command, capture_output=True).returncode == 0:
+        raise SystemExit("Installer would overwrite an existing folder")
+    damaged = Path(tmp) / archive.name
+    damaged.write_bytes(b"damaged")
+    Path(str(damaged) + ".sha256").write_bytes(digest.read_bytes())
+    command[-1] = damaged
+    command[-3] = Path(tmp) / "invalid"
+    if subprocess.run(command, capture_output=True).returncode == 0 or command[-3].exists():
+        raise SystemExit("Installer accepted a damaged archive")
+    print("Verified local install, read-only MCP config, collision and digest rejection")
 print(digest.read_text().strip())

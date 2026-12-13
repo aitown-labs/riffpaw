@@ -134,6 +134,23 @@ impl Wav {
         }))
     }
 
+    /// Confirm digital silence across all channels of a short boundary interval.
+    pub fn silent_edge(&mut self, [a, b]: Interval) -> Result<bool> {
+        if a >= b || b > self.info.duration_ms || b - a > 128 {
+            return Ok(false);
+        }
+        let from = self.boundary(a);
+        let n = (self.boundary(b) - from) as usize * usize::from(self.info.channels);
+        self.reader.seek(from)?;
+        let mut samples = self.samples();
+        for _ in 0..n {
+            if samples.next().transpose()? != Some(0.) {
+                return Ok(false);
+            }
+        }
+        Ok(n > 0)
+    }
+
     /// Count a frame as quiet only if every channel is below the threshold.
     pub fn analyze(&mut self, threshold_db: i32, min_ms: u64) -> Result<Analysis> {
         if !(-100..=-5).contains(&threshold_db) || !(100..=3_600_000).contains(&min_ms) {

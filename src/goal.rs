@@ -17,6 +17,8 @@ pub struct Fit {
     minimum_ms: u64,
     maximum_ms: u64,
     nearest_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    suggested_patch: Option<serde_json::Value>,
     difference_ms: u64,
 }
 
@@ -54,6 +56,8 @@ impl Goal {
             minimum_ms,
             maximum_ms: duration,
             nearest_ms,
+            suggested_patch: (self.duration_ms != nearest_ms && nearest_ms > 0)
+                .then(|| serde_json::json!({"goal":{"duration_ms":nearest_ms}})),
             difference_ms: self.duration_ms.abs_diff(nearest_ms),
         };
         if self.duration_ms != nearest_ms {
