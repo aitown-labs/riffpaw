@@ -185,6 +185,16 @@ struct Analysis {
     pauses: Option<Vec<Range>>,
 }
 
+impl Analysis {
+    fn needs_review(&self, job: &Job, mode: Mode) -> bool {
+        self.review.is_none()
+            && job.keep_ms.is_none()
+            && (job.speech_guard
+                || (mode == Mode::Plan
+                    && (job.goal.is_some() || job.trim_edges || job.shorten_pauses.is_some())))
+    }
+}
+
 fn detect_once(
     slot: &mut Option<Vec<Range>>,
     detect: impl FnOnce() -> Result<Vec<Range>>,
@@ -286,11 +296,7 @@ fn edit_wav(
     analysis: &mut Analysis,
 ) -> Result<Value> {
     let duration = wav.info().duration_ms;
-    if analysis.review.is_none()
-        && (job.speech_guard
-            || (delivery.mode == Mode::Plan
-                && (job.goal.is_some() || job.trim_edges || job.shorten_pauses.is_some())))
-    {
+    if analysis.needs_review(job, delivery.mode) {
         analysis.review = Some(advice::Review::new(
             job,
             duration,
@@ -457,11 +463,7 @@ fn edit_media(
     } else {
         info.audio_ms.unwrap_or(info.duration_ms)
     };
-    if analysis.review.is_none()
-        && (job.speech_guard
-            || (delivery.mode == Mode::Plan
-                && (job.goal.is_some() || job.trim_edges || job.shorten_pauses.is_some())))
-    {
+    if analysis.needs_review(job, delivery.mode) {
         analysis.review = Some(advice::Review::new(
             job,
             duration,

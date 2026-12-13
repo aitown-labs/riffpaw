@@ -145,6 +145,13 @@ pub fn inspect(path: &Path) -> Result<Media> {
     })
 }
 
+// atrim rounds timestamps independently. At 44.1 kHz truncating the
+// duration instead can incorrectly reject a complete interval.
+fn edge_frames([a, b]: Range, rate: u64) -> u64 {
+    let frame = |ms: u64| (u128::from(ms) * u128::from(rate) + 500) / 1000;
+    (frame(b) - frame(a)) as u64
+}
+
 // Check the original channels without mixing or seeking across codec priming.
 // Fail closed on unsupported layouts, missing frames or decode errors.
 pub fn quiet_edge(path: &Path, [a, b]: Range, info: &Media) -> bool {
@@ -162,7 +169,7 @@ pub fn quiet_edge(path: &Path, [a, b]: Range, info: &Media) -> bool {
     else {
         return false;
     };
-    let n = (b - a) * rate / 1000;
+    let n = edge_frames([a, b], rate);
     if !out.status.success() || out.stdout.len() as u64 != n * channels * 4 {
         return false;
     }
@@ -352,6 +359,13 @@ pub fn decode_check(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn edge_length_follows_atrim_at_fractional_sample_times() {
+        assert_eq!(edge_frames([1001, 1088], 44100), 3837);
+        assert_eq!(edge_frames([1006, 1088], 44100), 3616);
+        assert_eq!(edge_frames([1004, 1088], 44100), 3705);
+    }
+
     #[test]
     fn checks_each_stream_even_if_the_container_duration_matches() {
         let mut out = Media {

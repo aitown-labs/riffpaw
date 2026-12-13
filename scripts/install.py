@@ -23,6 +23,17 @@ LIMIT = 64 * 1024 * 1024
 
 
 def fetch(name, limit):
+    # Some standalone macOS Python builds lack a usable CA bundle. Use the
+    # system TLS trust store with a fixed executable and no user curl config.
+    if sys.platform == "darwin":
+        data = subprocess.check_output([
+            "/usr/bin/curl", "-q", "--fail", "--silent", "--show-error", "--location",
+            "--proto", "=https", "--proto-redir", "=https", "--max-time", "120",
+            "--max-filesize", str(limit), BASE + name,
+        ])
+        if len(data) > limit:
+            raise ValueError("Download exceeded the size limit")
+        return data
     with urllib.request.urlopen(BASE + name, timeout=90) as response:
         if not response.url.startswith("https://"):
             raise ValueError("Expected HTTPS")
