@@ -44,6 +44,10 @@
     },
     "master": {
       "$ref": "#/$defs/master"
+    },
+    "trim_edges": {
+      "type": "boolean",
+      "description": "Trim eligible leading and trailing silence after transcript edits, before fitting a goal."
     }
   },
   "required": [
@@ -74,6 +78,16 @@
               "required": [
                 "transcript"
               ]
+            },
+            {
+              "properties": {
+                "trim_edges": {
+                  "const": true
+                }
+              },
+              "required": [
+                "trim_edges"
+              ]
             }
           ]
         }
@@ -101,6 +115,16 @@
             "required": [
               "shorten_pauses"
             ]
+          },
+          {
+            "properties": {
+              "trim_edges": {
+                "const": true
+              }
+            },
+            "required": [
+              "trim_edges"
+            ]
           }
         ]
       }
@@ -118,6 +142,49 @@
           },
           "output": {
             "pattern": "\\.wav$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "transcript"
+        ],
+        "properties": {
+          "transcript": {
+            "properties": {
+              "allow_speech_edits": {
+                "const": true
+              }
+            },
+            "required": [
+              "allow_speech_edits"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "speech_guard"
+        ],
+        "properties": {
+          "speech_guard": {
+            "const": true
+          },
+          "transcript": {
+            "anyOf": [
+              {
+                "required": [
+                  "drop"
+                ]
+              },
+              {
+                "required": [
+                  "keep_only"
+                ]
+              }
+            ]
           }
         }
       }
@@ -243,6 +310,10 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\.srt$"
+        },
+        "allow_speech_edits": {
+          "type": "boolean",
+          "description": "With speech_guard, permit explicit drop or keep_only to remove speech. Automatic cuts remain protected."
         }
       },
       "oneOf": [

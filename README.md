@@ -2,7 +2,7 @@
 
 ![RiffPaw — Audio and video editing for AI agents](docs/assets/banner.png)
 
-**1.1.0-preview.1** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0-preview.2** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
 
 A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budget and it finds cuts in quiet passages or reports how close it can get. Describe the edit in JSON. The CLI probes the source, resolves cuts, renders locally and checks the output before publishing the file. Speech detection runs locally with a bundled detector. No separate model download or cloud account is required.
 
@@ -10,7 +10,7 @@ A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budge
 
 ## Try it without a build
 
-[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.1) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
+[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.2) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
 
 | macOS and Linux | Windows PowerShell |
 |---|---|
@@ -18,6 +18,8 @@ A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budge
 | `./bin/riffpaw mcp-config --root ./trial` | `.\bin\riffpaw.exe mcp-config --root .\trial` |
 
 The demo verifies an eight-to-six-second edit without touching your own recordings. For MCP, create a dedicated trial folder first. The generated configuration enables inspection and planning by default. [Walk through a real export with the CLI or MCP](docs/harness.md). Video requires external FFmpeg and ffprobe.
+
+**Using a ZIP?** Use `./bin/riffpaw` and `./bin/riffpaw-audio` wherever the source examples below use `./target/release/`. Skip Cargo commands. The [agent guide](docs/harness.md) uses package paths throughout.
 
 ## Hear a transcript edit
 
@@ -131,7 +133,7 @@ An agent can copy `error.details.nearest_ms` into `goal.duration_ms` and retry i
 
 ## Protect quiet speech
 
-Use `speech_guard` for automatic pause edits when quiet syllables could fall below the volume threshold. The default is off. Supply `shorten_pauses`, a duration `goal`, or both. Explicit `keep_ms` and `speech_guard: true` conflict.
+Use `speech_guard` for automatic pause edits when quiet syllables could fall below the volume threshold. The default is off. Supply `shorten_pauses`, a duration `goal`, or `trim_edges: true`. Explicit `keep_ms` and `speech_guard: true` conflict.
 
 ```sh
 ./target/release/riffpaw speech talk.mp4
@@ -141,9 +143,10 @@ echo '{"input":"talk.mp4","output":"edit.mp4","goal":{"duration_ms":15000},"spee
 
 For a WAV example, put a spoken recording in `output/voice.wav` and run `./target/release/riffpaw-audio plan examples/speech.json`. Review the cuts and change `plan` to `render` to export.
 
-- `speech` returns half-open source ranges in `speech_ms`. The summary reports their total protected length and count. `--brief` omits the range list. Guarded edits return the same summary under `speech_guard`.
+- `speech` returns half-open source ranges in `speech_ms`. The summary reports their total protected length and count. `--brief` omits the range list. Guarded edits summarize the intervals still protected under `speech_guard`.
 - [Earshot](https://docs.rs/earshot/2.0.0/earshot/) runs locally on 16 ms frames at 16 kHz. RiffPaw checks the two channels separately and boosts quiet frames only during analysis. Two consecutive scores of at least 0.4 protect the corresponding audio plus 64 ms before and 32 ms after. Overlapping intervals merge. The scan stops with an error above 8192 intervals.
-- The planner subtracts detected speech from quiet passages before applying the minimum pause length and padding. It checks that every detected interval remains in the resolved cuts. With a time goal, `infeasible_duration` includes the nearest target under those constraints. A guard never authorizes new cuts.
+- The planner subtracts detected speech from quiet passages before applying the minimum pause length and padding. It checks that every protected interval remains in the resolved cuts. With a time goal, `infeasible_duration` includes the nearest target under those constraints. To remove spoken mistakes deliberately, set `transcript.allow_speech_edits` to true with explicit `drop` or `keep_only`. Without this opt-in, detected speech stays protected even from explicit deletions. Automatic repeat removal always respects protected speech.
+- Set `trim_edges: true` to remove eligible leading and trailing silence exposed by transcript edits. This runs before time fitting. Used alone, it leaves interior pauses unchanged. See [editing rules](docs/contract.md).
 - This is voice activity detection. It produces no transcript or word boundaries. Music and noise can trigger false positives. Very quiet speech can still be missed. Zero detections leave the level-based edit unchanged. Check important recordings by ear. Encoded sources require an extra FFmpeg decoding pass, streamed locally.
 
 ## Agent interface
@@ -292,6 +295,12 @@ tools_dir="$(mktemp -d)" || exit 1
 npm install --prefix "${tools_dir:?}" --ignore-scripts --no-audit --no-fund js-tiktoken@1.0.21
 RIFFPAW_TOKENIZER_DIR="$tools_dir/node_modules" node benchmarks/replies.cjs
 ```
+
+## Reproduce a comparison
+
+Run `python3 scripts/benchmark.py ./bin/riffpaw --repeat 3` from a ZIP with Python 3.9+, FFmpeg (including libx264) and ffprobe. For a source build use `./target/release/riffpaw`. A local synthetic 24-second video and captions are cut to 14 seconds. Each method runs in a fresh temporary directory. The order rotates each round.
+
+The JSON report shows per-run timing, median milliseconds, external commands, command I/O bytes and the difference between audio and video track lengths. The direct FFmpeg reference gets the cuts and final SRT in advance. The harness must derive them from cue IDs, check source fingerprints and verify the output. Command I/O counts serialized argument lists, stdin, stdout and stderr. It excludes file contents and internal subprocesses. It measures neither model tokens nor perceptual sync. Treat the direct reference as a fixed-task timing baseline.
 
 ## Distribution
 

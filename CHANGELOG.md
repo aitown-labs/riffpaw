@@ -1,5 +1,12 @@
 # Changes
 
+## 1.1.0-preview.2
+
+- List media, sample a JPEG contact sheet, find shots, detect speech, analyze WAV, meter loudness and verify existing edits through read-only MCP tools. Export still requires explicit opt-in.
+- Simplify MCP tool schemas while enforcing job rules in Rust. Use `brief` for short receipts with the same plan ID.
+- Reuse pause and speech detections within one harness run. Add optional edge trimming and explicit permission to delete selected speech.
+- Include a repeatable local benchmark with a fixed FFmpeg reference.
+
 ## 1.1.0-preview.1
 
 - Try an embedded WAV edit with `riffpaw demo` on macOS arm64, Linux x64 and Windows x64.

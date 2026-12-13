@@ -212,7 +212,8 @@ pub fn render(
     fps: f64,
 ) -> Result<()> {
     let gain = job.gain_db;
-    let timed = video && (job.goal.is_some() || job.speech_guard || job.transcript.is_some());
+    let timed = video
+        && (job.trim_edges || job.goal.is_some() || job.speech_guard || job.transcript.is_some());
     let mut graph = if timed {
         timed_video(cuts, fps)
     } else {

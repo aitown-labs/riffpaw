@@ -140,7 +140,8 @@ fn read_only_session_never_advertises_or_accepts_render() {
     let mut c = Client::connect(temp.path(), false);
     let list = c.request("tools/list", json!({}));
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 3);
+    assert_eq!(tools.len(), 10);
+    assert!(tools.iter().all(|t| t["name"] != "riffpaw_run"));
     assert!(tools
         .iter()
         .all(|t| t["annotations"]["readOnlyHint"] == true));
@@ -248,4 +249,150 @@ fn rejects_escapes_for_every_job_path_and_recovers_from_bad_protocol_lines() {
     writeln!(stdin).unwrap();
     assert_eq!(c.receive()["error"]["code"], -32600);
     assert_eq!(c.request("ping", json!({}))["result"], json!({}));
+}
+
+#[test]
+fn lists_only_visible_supported_files_and_paginates_without_duplicates() {
+    let (tmp, _) = fixture();
+    let d = tmp.path();
+    for name in [".private.mp4", "notes.txt", "测试.MOV"] {
+        fs::write(d.join(name), []).unwrap();
+    }
+    fs::create_dir(d.join("folder.wav")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("riff.wav", d.join("alias.wav")).unwrap();
+    let mut c = Client::connect(d, false);
+    let first = c.call("riffpaw_list", json!({"limit":2}));
+    assert_eq!(first["files"], json!(["riff.srt", "riff.wav"]));
+    assert_eq!(first["next_after"], "riff.wav");
+    let last = c.call("riffpaw_list", json!({"after":first["next_after"]}));
+    assert_eq!(last["files"], json!(["测试.MOV"]));
+    assert!(last["next_after"].is_null());
+    for args in [
+        json!({"limit":0}),
+        json!({"limit":101}),
+        json!({"dir":".."}),
+    ] {
+        assert_eq!(
+            c.call("riffpaw_list", args)["error"]["code"],
+            "invalid_arguments"
+        );
+    }
+    for name in ["riffpaw_meter", "riffpaw_analyze", "riffpaw_speech"] {
+        assert_eq!(c.call(name, json!({"input":"riff.wav"}))["ok"], true);
+    }
+    for name in [
+        "riffpaw_meter",
+        "riffpaw_analyze",
+        "riffpaw_speech",
+        "riffpaw_scenes",
+        "riffpaw_preview",
+    ] {
+        assert_eq!(
+            c.call(name, json!({"input":"../bad.wav"}))["error"]["code"],
+            "outside_workspace"
+        );
+    }
+    assert_eq!(
+        c.call("riffpaw_preview", json!({"input":"riff.wav","frames":9}))["error"]["code"],
+        "invalid_frames"
+    );
+}
+
+#[test]
+fn portable_tool_schema_is_simple_but_server_rejects_conflicting_jobs() {
+    let (tmp, mut job) = fixture();
+    let mut c = Client::connect(tmp.path(), true);
+    let list = c.request("tools/list", json!({}));
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 11);
+    let all = tools
+        .iter()
+        .map(|v| v["inputSchema"].to_string())
+        .collect::<String>();
+    for key in [
+        "$defs",
+        "$ref",
+        "allOf",
+        "anyOf",
+        "oneOf",
+        "const",
+        "not",
+        "if",
+        "then",
+        "uniqueItems",
+    ] {
+        assert!(!all.contains(&format!("\"{key}\":")));
+    }
+    assert!(!all.contains("18446744073709551615"));
+    let plan = tools.iter().find(|v| v["name"] == "riffpaw_plan").unwrap();
+    assert_eq!(
+        plan["inputSchema"]["properties"]["transcript"]["properties"]["drop"]["items"]["type"],
+        "integer"
+    );
+    job["keep_ms"] = json!([[0, 500]]);
+    assert_eq!(
+        c.call("riffpaw_plan", job)["error"]["code"],
+        "conflicting_edits"
+    );
+    assert_eq!(
+        c.call("riffpaw_run", json!({"plan_id":"x"}))["error"]["code"],
+        "no_plan"
+    );
+}
+
+#[test]
+fn brief_preserves_approved_id_and_verification_in_cli_and_mcp() {
+    let (tmp, mut job) = fixture();
+    let d = tmp.path();
+    let mut client = Client::connect(d, true);
+    let full = cli(d, &["harness", "plan", "edit.json"], true);
+    let brief = cli(d, &["--brief", "harness", "plan", "edit.json"], true);
+    assert_eq!(full["plan_id"], brief["plan_id"]);
+    assert!(brief["transcript"].get("cues").is_none());
+    assert_eq!(brief["transcript"]["removed"], json!([3]));
+    job["brief"] = json!(true);
+    let p = client.call("riffpaw_plan", job.clone());
+    assert_eq!(p["plan_id"], full["plan_id"]);
+    assert_eq!(p["keep_ms"], full["keep_ms"]);
+    assert!(p["transcript"].get("cues").is_none());
+    let result = client.call("riffpaw_run", json!({"plan_id":p["plan_id"],"brief":true}));
+    assert_eq!(result["status"], "verified");
+    assert_eq!(result["duration_ms"], 6000);
+    assert_eq!(result["plan_id"], p["plan_id"]);
+    assert!(result["verified"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("pcm_samples")));
+    let mut reader = Client::connect(d, false);
+    assert_eq!(
+        reader.call("riffpaw_verify", job.clone())["status"],
+        "verified"
+    );
+    fs::write(d.join("cut.srt"), "tampered").unwrap();
+    assert_eq!(
+        reader.call("riffpaw_verify", job.clone())["error"]["code"],
+        "subtitle_mismatch"
+    );
+    job["output"] = json!("../oops.wav");
+    assert_eq!(
+        reader.call("riffpaw_verify", job)["error"]["code"],
+        "outside_workspace"
+    );
+    let (other, _) = fixture();
+    let p = cli(other.path(), &["harness", "plan", "edit.json"], true);
+    let r = cli(
+        other.path(),
+        &[
+            "--brief",
+            "harness",
+            "run",
+            "edit.json",
+            p["plan_id"].as_str().unwrap(),
+        ],
+        true,
+    );
+    assert_eq!(r["plan_id"], p["plan_id"]);
+    assert_eq!(r["duration_ms"], 6000);
+    assert!(r["transcript"].get("cues").is_none());
 }

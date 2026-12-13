@@ -3,6 +3,7 @@ mod goal;
 mod harness;
 mod master;
 mod mcp;
+mod mcp_tools;
 mod media;
 mod plan;
 mod preview;
@@ -173,10 +174,35 @@ fn edit(arg: &str, mode: Mode, backend: Backend) -> Result<Value> {
     };
     let job: Job =
         serde_json::from_str(&raw).map_err(|e| Error::new("invalid_json", e.to_string()))?;
-    edit_job(job, &base, mode, backend)
+    edit_job(job, &base, mode, backend, &mut Analysis::default())
 }
 
-fn edit_job(mut job: Job, base: &Path, mode: Mode, backend: Backend) -> Result<Value> {
+// Scoped to a single job invocation. No files or prior sessions are cached.
+#[derive(Default)]
+struct Analysis {
+    speech: Option<Vec<Range>>,
+    pauses: Option<Vec<Range>>,
+}
+
+fn detect_once(
+    slot: &mut Option<Vec<Range>>,
+    detect: impl FnOnce() -> Result<Vec<Range>>,
+) -> Result<Vec<Range>> {
+    if let Some(ranges) = slot {
+        return Ok(ranges.clone());
+    }
+    let ranges = detect()?;
+    *slot = Some(ranges.clone());
+    Ok(ranges)
+}
+
+fn edit_job(
+    mut job: Job,
+    base: &Path,
+    mode: Mode,
+    backend: Backend,
+    analysis: &mut Analysis,
+) -> Result<Value> {
     if job.schema_version != 1 {
         return fail("unsupported_schema", "Use schema_version 1");
     }
@@ -184,11 +210,12 @@ fn edit_job(mut job: Job, base: &Path, mode: Mode, backend: Backend) -> Result<V
         t.load(base, mode == Mode::Verify)?;
     }
     if job.speech_guard
-        && (job.keep_ms.is_some() || (job.goal.is_none() && job.shorten_pauses.is_none()))
+        && (job.keep_ms.is_some()
+            || (!job.trim_edges && job.goal.is_none() && job.shorten_pauses.is_none()))
     {
         return fail(
             "conflicting_edits",
-            "speech_guard requires goal or shorten_pauses and cannot modify explicit keep_ms",
+            "speech_guard requires goal, trim_edges or shorten_pauses and cannot modify explicit keep_ms",
         );
     }
     let path = source(&base.join(&job.input))?;
@@ -240,7 +267,7 @@ fn edit_job(mut job: Job, base: &Path, mode: Mode, backend: Backend) -> Result<V
         if video {
             return fail("missing_video", "Choose a .wav output for audio input");
         }
-        return edit_wav(wav, &job, &delivery);
+        return edit_wav(wav, &job, &delivery, analysis);
     }
     if job.master.is_some() {
         return fail(
@@ -248,13 +275,18 @@ fn edit_job(mut job: Job, base: &Path, mode: Mode, backend: Backend) -> Result<V
             "Extract to a supported WAV file before mastering",
         );
     }
-    edit_media(&path, &job, &delivery, video, suffix)
+    edit_media(&path, &job, &delivery, video, suffix, analysis)
 }
 
-fn edit_wav(mut wav: Wav, job: &Job, delivery: &Delivery) -> Result<Value> {
+fn edit_wav(
+    mut wav: Wav,
+    job: &Job,
+    delivery: &Delivery,
+    analysis: &mut Analysis,
+) -> Result<Value> {
     let duration = wav.info().duration_ms;
     let spans = if job.speech_guard {
-        wav.speech().map_err(wav_error)?
+        detect_once(&mut analysis.speech, || wav.speech().map_err(wav_error))?
     } else {
         vec![]
     };
@@ -262,15 +294,18 @@ fn edit_wav(mut wav: Wav, job: &Job, delivery: &Delivery) -> Result<Value> {
         cuts,
         fit,
         mut captions,
+        protected,
     } = job.resolve(duration, &spans, |p| {
-        let analysis = wav.analyze(p.threshold_db, p.min_ms).map_err(wav_error)?;
-        if analysis.pause_count > 129 {
-            return fail(
-                "clip_count",
-                "Too many pauses. Raise min_ms or lower threshold_db",
-            );
-        }
-        Ok(analysis.pauses)
+        detect_once(&mut analysis.pauses, || {
+            let analysis = wav.analyze(p.threshold_db, p.min_ms).map_err(wav_error)?;
+            if analysis.pause_count > 129 {
+                return fail(
+                    "clip_count",
+                    "Too many pauses. Raise min_ms or lower threshold_db",
+                );
+            }
+            Ok(analysis.pauses)
+        })
     })?;
     plan::validate_ranges(&cuts, duration, 1)?;
     let frames = wav.output_frames(&cuts).map_err(wav_error)?;
@@ -279,7 +314,7 @@ fn edit_wav(mut wav: Wav, job: &Job, delivery: &Delivery) -> Result<Value> {
     let mut report = json!({"ok":true,"backend":"rust","status":"planned","keep_ms":cuts,
              "output":job.output,"gain_db":job.gain_db,"expected_ms":expected,"expected_frames":frames,"tolerance_ms":1});
     if job.speech_guard {
-        report["speech_guard"] = speech_summary(&spans);
+        report["speech_guard"] = speech_summary(&protected);
     }
     if let Some(fit) = fit {
         if expected.abs_diff(fit.duration_ms) > 1 {
@@ -388,6 +423,7 @@ fn edit_media(
     delivery: &Delivery,
     video: bool,
     suffix: &str,
+    analysis: &mut Analysis,
 ) -> Result<Value> {
     let info = media::inspect(path)?;
     let audio = info.audio.is_some();
@@ -395,7 +431,11 @@ fn edit_media(
         return fail("missing_video", "Choose a .wav output for audio input");
     }
     if !audio
-        && (!video || job.goal.is_some() || job.shorten_pauses.is_some() || job.gain_db != 0.0)
+        && (!video
+            || job.trim_edges
+            || job.goal.is_some()
+            || job.shorten_pauses.is_some()
+            || job.gain_db != 0.0)
     {
         return fail("missing_audio", "This operation requires audio");
     }
@@ -408,7 +448,7 @@ fn edit_media(
         info.audio_ms.unwrap_or(info.duration_ms)
     };
     let spans = if job.speech_guard {
-        media::speech(path, duration)?
+        detect_once(&mut analysis.speech, || media::speech(path, duration))?
     } else {
         vec![]
     };
@@ -416,9 +456,13 @@ fn edit_media(
         cuts,
         fit,
         mut captions,
-    } = job.resolve(duration, &spans, |p| media::detect(path, p, duration))?;
+        protected,
+    } = job.resolve(duration, &spans, |p| {
+        detect_once(&mut analysis.pauses, || media::detect(path, p, duration))
+    })?;
     let expected = plan::validate_ranges(&cuts, duration, if video { info.frame_ms } else { 1 })?;
-    let tolerance = if video && (job.goal.is_some() || job.transcript.is_some() || job.speech_guard)
+    let tolerance = if video
+        && (job.trim_edges || job.goal.is_some() || job.transcript.is_some() || job.speech_guard)
     {
         info.frame_ms
     } else if video {
@@ -428,7 +472,7 @@ fn edit_media(
     };
     let mut result = json!({"ok":true,"backend":"ffmpeg","keep_ms":cuts,"expected_ms":expected,"output":job.output,"gain_db":job.gain_db,"tolerance_ms":tolerance});
     if job.speech_guard {
-        result["speech_guard"] = speech_summary(&spans);
+        result["speech_guard"] = speech_summary(&protected);
     }
     if let Some(fit) = fit {
         result["fit"] = json!(fit);
@@ -506,7 +550,7 @@ fn execute(mut backend: Backend) -> Result<Value> {
         backend = Backend::Ffmpeg;
         args = &args[1..];
     }
-    let mut value = match args {
+    let value = match args {
         [cmd, rest @ ..]
             if matches!(cmd.as_str(), "preview" | "scenes") && backend != Backend::Native =>
         {
@@ -521,13 +565,11 @@ fn execute(mut backend: Backend) -> Result<Value> {
         }
         [cmd, file] if cmd == "inspect" => inspect(Path::new(file), backend),
         [cmd] if cmd == "demo" && backend == Backend::Auto => harness::demo(),
-        [cmd, action, file]
-            if cmd == "harness" && action == "plan" && backend == Backend::Auto && !brief =>
-        {
+        [cmd, action, file] if cmd == "harness" && action == "plan" && backend == Backend::Auto => {
             harness::Task::load(file)?.plan()
         }
         [cmd, action, file, id]
-            if cmd == "harness" && action == "run" && backend == Backend::Auto && !brief =>
+            if cmd == "harness" && action == "run" && backend == Backend::Auto =>
         {
             harness::Task::load(file)?.run(id)
         }
@@ -582,46 +624,56 @@ fn execute(mut backend: Backend) -> Result<Value> {
         }
         _ => fail("usage", "Run --help for supported commands and arguments"),
     }?;
-    if brief {
-        if let Some(map) = value.as_object_mut() {
-            if map.contains_key("analysis") {
-                map.remove("pauses_ms");
-                map.remove("media");
-                map.remove("truncated");
-            }
-            if matches!(
-                map.get("status").and_then(Value::as_str),
-                Some("rendered" | "verified")
-            ) {
-                if let Some(t) = map.get_mut("transcript").and_then(Value::as_object_mut) {
-                    t.remove("cues");
-                }
-                let duration = map["actual"]["duration_ms"].clone();
-                map.insert("duration_ms".into(), duration);
-                if let Some(m) = map.remove("master") {
-                    map.insert("loudness".into(), m["after"].clone());
-                }
-                if let Some(stats) = map.remove("signal") {
-                    map.insert("clipped_samples".into(), stats["clipped_samples"].clone());
-                }
-                map.retain(|k, _| {
-                    matches!(
-                        k.as_str(),
-                        "ok" | "backend"
-                            | "status"
-                            | "output"
-                            | "duration_ms"
-                            | "loudness"
-                            | "speech_guard"
-                            | "transcript"
-                            | "fit"
-                            | "clipped_samples"
-                    )
-                });
+    Ok(if brief { compact(value) } else { value })
+}
+
+fn compact(mut value: Value) -> Value {
+    if let Some(map) = value.as_object_mut() {
+        if map.get("status").and_then(Value::as_str) == Some("planned") {
+            if let Some(t) = map.get_mut("transcript").and_then(Value::as_object_mut) {
+                t.remove("cues");
             }
         }
+        if map.contains_key("analysis") {
+            map.remove("pauses_ms");
+            map.remove("media");
+            map.remove("truncated");
+        }
+        if matches!(
+            map.get("status").and_then(Value::as_str),
+            Some("rendered" | "verified")
+        ) {
+            if let Some(t) = map.get_mut("transcript").and_then(Value::as_object_mut) {
+                t.remove("cues");
+            }
+            let duration = map["actual"]["duration_ms"].clone();
+            map.insert("duration_ms".into(), duration);
+            if let Some(m) = map.remove("master") {
+                map.insert("loudness".into(), m["after"].clone());
+            }
+            if let Some(stats) = map.remove("signal") {
+                map.insert("clipped_samples".into(), stats["clipped_samples"].clone());
+            }
+            map.retain(|k, _| {
+                matches!(
+                    k.as_str(),
+                    "ok" | "backend"
+                        | "status"
+                        | "output"
+                        | "duration_ms"
+                        | "loudness"
+                        | "speech_guard"
+                        | "transcript"
+                        | "fit"
+                        | "clipped_samples"
+                        | "plan_id"
+                        | "steps"
+                        | "verified"
+                )
+            });
+        }
     }
-    Ok(value)
+    value
 }
 pub fn run(backend: Backend) -> ExitCode {
     if backend == Backend::Auto

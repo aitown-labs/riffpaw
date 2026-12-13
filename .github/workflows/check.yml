@@ -27,6 +27,7 @@ jobs:
           sh examples/demo.sh
           target/release/riffpaw render examples/dialogue.json
           target/release/riffpaw verify examples/dialogue.json
+          python3 scripts/benchmark.py target/release/riffpaw --repeat 1
           python3 scripts/package.py
       - name: Retain the verified linux-x64 bundle
         if: github.event_name == 'push' && github.ref == 'refs/heads/feat/portable-cli' && github.repository == 'aitown-labs/riffpaw'

@@ -1,6 +1,6 @@
 # Agent editing with RiffPaw
 
-[Download the preview](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.1). Choose the ZIP for your CPU and OS and its matching `.zip.sha256`. From the download folder compare the SHA-256 digest before extracting. On macOS use `shasum -a 256 -c NAME.zip.sha256`, on Linux use `sha256sum -c NAME.zip.sha256`, and on Windows compare `(Get-FileHash .\NAME.zip).Hash` with the first field in `Get-Content .\NAME.zip.sha256`. Replace NAME with the actual filename. The preview has no publisher signature or macOS notarization. Follow your device's trust policy.
+[Download the preview](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.2). Choose the ZIP for your CPU and OS and its matching `.zip.sha256`. From the download folder compare the SHA-256 digest before extracting. On macOS use `shasum -a 256 -c NAME.zip.sha256`, on Linux use `sha256sum -c NAME.zip.sha256`, and on Windows compare `(Get-FileHash .\NAME.zip).Hash` with the first field in `Get-Content .\NAME.zip.sha256`. Replace NAME with the actual filename. The preview has no publisher signature or macOS notarization. Follow your device's trust policy.
 
 Run from the extracted directory. On Windows substitute `.\bin\riffpaw.exe` for `./bin/riffpaw`. Local WAV edits work offline. Video and compressed media need compatible FFmpeg and ffprobe executables on the calling process's PATH.
 
@@ -20,7 +20,9 @@ The demo edits an embedded recording in a temporary directory. Look for `status`
 
 Review `keep_ms`, `expected_ms`, removed cues and destination names before running. Play trial/cut.wav and open trial/cut.srt. The last cue now starts at 4 seconds. Both commands also accept `-` in place of the job path to read a [v1 job](contract.md) on stdin. Relative paths resolve against the job's directory or the current directory for stdin.
 
-Each plan hashes the normalized job, directory, version, all source bytes (including SRT and mix tracks), and the resolved edit. This adds a full read of each input per planning pass. Run replans, rejects a mismatch with `stale_plan` or a validation error, renders to fresh destinations and verifies the output. Pass only a verified result downstream. Verification can fail after files are created. Inspect those files before choosing new destinations. Keep files and tools stable throughout each operation. A plan ID checks consistency and does not establish consent.
+To reduce long responses, use `./bin/riffpaw --brief harness plan trial/edit.json` and `./bin/riffpaw --brief harness run trial/edit.json PLAN_ID`. The ID and the actual edit stay the same. Brief plans keep source cuts and removed cue indices but omit individual retained captions. Request the full plan to inspect their timings. Brief runs keep the ID, duration and verification checks.
+
+Each plan hashes the normalized job, directory, version, all source bytes (including SRT and mix tracks), and the resolved edit. This adds a full read of each input per planning pass. Run repeats planning once, reuses its speech and pause detections for this invocation only, rejects a mismatch with `stale_plan` or a validation error, renders to fresh destinations and verifies the output. Pass only a verified result downstream. Verification can fail after files are created. Inspect those files before choosing new destinations. Keep files and tools stable throughout each operation. A plan ID checks consistency and does not establish consent.
 
 ## Connect an MCP client
 
@@ -34,10 +36,19 @@ Merge the printed `mcpServers.riffpaw` entry into the client's existing MCP conf
 
 | Tool | Arguments | Result |
 |---|---|---|
+| riffpaw_list | `{}` or `{"limit":20,"after":"a.wav"}` | Media and SRT names, sorted. Pass next_after as after until null. Limit defaults to 50 and caps at 100 |
+| riffpaw_preview | `{"input":"talk.mp4","frames":4,"range_ms":[0,2000]}` | One JPEG image block and timestamps. Uniform sampling, 1–8 frames, default 4. Optional range. No saved sheet |
+| riffpaw_scenes | `{"input":"talk.mp4"}` | Detected shots in source time |
+| riffpaw_speech | `{"input":"riff.wav","brief":true}` | Local speech detection |
+| riffpaw_analyze | `{"input":"riff.wav"}` | PCM WAV levels and pauses |
+| riffpaw_meter | `{"input":"riff.wav","brief":true}` | PCM WAV loudness |
+| riffpaw_verify | Original job with existing outputs | Read-only verification |
 | riffpaw_inspect | `{"input":"riff.wav"}` | Media metadata |
 | riffpaw_cues | `{"input":"riff.srt"}` | Timed text with one-based positions |
 | riffpaw_plan | The [job object](assets/edit.json) itself | Plan and ID, without export |
 | riffpaw_run | `{"plan_id":"…"}` | Verified export, requires opt-in |
+
+The plan, run, verify, speech and meter tools accept an optional top-level `"brief":true`. Omit this presentation setting from CLI job files. The MCP schema inlines field definitions and leaves cross-field rules to the server. Use the complete [v1 schema](job.schema.json) for offline validation. The server lists likely media by extension. Call inspect to check an actual file. Treat filenames and preview images as private project data.
 
 Try asking your agent “Read riff.srt, plan removal of the adjacent repeat from riff.wav, and show me the changed captions and duration. Wait before exporting.”
 

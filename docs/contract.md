@@ -2,7 +2,7 @@
 
 ## Lifecycle
 
-Run `riffpaw --version` to discover the executable and schema versions. `riffpaw schema` returns the [Draft 2020-12 schema](job.schema.json) under `schema`. Use `--brief` first, followed by optional `--ffmpeg` on the combined binary. Use UTF-8 arguments and one JSON document per invocation. The v1 CLI writes a JSON object on stdout. The [preview agent commands](harness.md) use the combined binary without global flags. Successful mcp-config prints a raw configuration object. The mcp server uses a persistent JSON-RPC stdio session. For ordinary CLI jobs use the following rule. Check both the exit status and `ok`. Diagnostics from dependencies may also appear on stderr.
+Run `riffpaw --version` to discover the executable and schema versions. `riffpaw schema` returns the [Draft 2020-12 schema](job.schema.json) under `schema`. Use `--brief` first, followed by optional `--ffmpeg` on the combined binary. Use UTF-8 arguments and one JSON document per invocation. The v1 CLI writes a JSON object on stdout. The [preview agent commands](harness.md) use the combined binary. Harness plan and run accept a leading `--brief`. Successful mcp-config prints a raw configuration object. The mcp server uses a persistent JSON-RPC stdio session. For ordinary CLI jobs use the following rule. Check both the exit status and `ok`. Diagnostics from dependencies may also appear on stderr.
 
 | Operation | Inputs | Observable outcome |
 |---|---|---|
@@ -41,8 +41,12 @@ Use `"srt":"original.srt"` in place of `cues` to import external captions. Numbe
 
 1. Refer to cues by **one-based position in source order**. Printed SRT identifiers can be nonconsecutive. Choose `drop` to remove only those time ranges, preserving surrounding gaps. Choose `keep_only` to extract just the listed intervals in source order, excluding gaps. Lists must contain unique, valid positions.
 2. `protect` rejects explicit conflicts. If `dedupe_adjacent` is enabled, later adjacent exact repeats after whitespace trimming are removed unless protected. Matching is case sensitive. An explicitly discarded cue breaks a run. All retained cue ranges are protected from automatic pause edits.
-3. Use `goal.duration_ms` and optional `shorten_pauses` with a transcript to fit the remaining material. A locked prefix cannot contain deletions. The duration calculation operates after mandatory deletions. With speech protection, a deletion that intersects detected voice fails. For deliberate spoken-word removal use transcript controls without the optional speech guard.
+3. Use `goal.duration_ms` and optional `shorten_pauses` with a transcript to fit the remaining material. A locked prefix cannot contain deletions. The duration calculation operates after mandatory deletions. With speech protection, a deletion that intersects detected voice fails by default. For explicit spoken edits, set `transcript.allow_speech_edits: true` with `speech_guard: true` and either `drop` or `keep_only`. This exempts only the intervals explicitly excluded, including gaps outside a keep-only selection. Automatic dedupe still fails with `speech_cut` if it would remove protected speech. The original `protect` and locked-prefix checks still apply.
 4. The receipt maps each surviving `source_index` to its output `range_ms`. Optional `subtitles` creates a UTF-8 SRT sidecar on the millisecond edit timeline. The last cue can differ from the encoded end by the frame or sample tolerance. No subtitles are burned into the picture.
+
+## Edge silence
+
+Set top-level `trim_edges` to true for audio-bearing jobs. After transcript selection, trim eligible silence at both ends before calculating a goal. A locked prefix takes precedence. Edge trims use no padding and preserve retained cue and protected speech ranges. The default detection threshold is −40 dB with an 800 ms minimum. With `trim_edges` alone, internal pauses stay intact. Supplying `shorten_pauses` also enables internal edits and selects the detection policy. A duration goal may become infeasible if the trimmed maximum is shorter than requested. Check `error.details.nearest_ms`. Explicit `keep_ms` conflicts with edge trimming.
 
 ## Integrity and limits
 

@@ -1,5 +1,5 @@
 //! Shared preview and verified execution for the CLI and the local MCP server.
-use super::{edit_job, fail, read_text, source, Backend, Error, Job, Mode, Result};
+use super::{edit_job, fail, read_text, source, Analysis, Backend, Error, Job, Mode, Result};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -62,31 +62,48 @@ impl Task {
     }
 
     pub fn plan(&self) -> Result<Value> {
+        self.plan_with(&mut Analysis::default())
+    }
+
+    fn plan_with(&self, analysis: &mut Analysis) -> Result<Value> {
         let job = self.job()?;
         let mut hash = self.snapshot(&job)?;
-        let mut plan = edit_job(job, &self.base, Mode::Plan, Backend::Auto)?;
+        let mut plan = edit_job(job, &self.base, Mode::Plan, Backend::Auto, analysis)?;
         hash.update(plan.to_string());
         plan["plan_id"] = json!(format!("{:x}", hash.finalize()));
         Ok(plan)
     }
 
     pub fn run(&self, id: &str) -> Result<Value> {
-        let plan = self.plan()?;
+        let mut analysis = Analysis::default();
+        let plan = self.plan_with(&mut analysis)?;
         if plan["plan_id"].as_str() != Some(id) {
             return fail(
                 "stale_plan",
                 "Run plan again and review the changed job or sources",
             );
         }
-        let rendered = edit_job(self.job()?, &self.base, Mode::Render, Backend::Auto)?;
-        let mut verified =
-            edit_job(self.job()?, &self.base, Mode::Verify, Backend::Auto).map_err(|mut e| {
-                e.message = format!(
-                    "Output written. Verification failed. Preserve it for review. {}",
-                    e.message
-                );
-                e
-            })?;
+        let rendered = edit_job(
+            self.job()?,
+            &self.base,
+            Mode::Render,
+            Backend::Auto,
+            &mut analysis,
+        )?;
+        let mut verified = edit_job(
+            self.job()?,
+            &self.base,
+            Mode::Verify,
+            Backend::Auto,
+            &mut analysis,
+        )
+        .map_err(|mut e| {
+            e.message = format!(
+                "Output written. Verification failed. Preserve it for review. {}",
+                e.message
+            );
+            e
+        })?;
         for field in ["keep_ms", "expected_ms", "transcript", "backend"] {
             if rendered[field] != plan[field] || verified[field] != plan[field] {
                 return fail(

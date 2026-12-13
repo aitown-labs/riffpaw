@@ -1,9 +1,10 @@
-# 1.0 engineering acceptance
+# Engineering acceptance
 
-The supported target for this release is local execution on Apple Silicon macOS. Other platforms are candidates until separately tested. The public contract comprises the two executables, the v1 JSON job, documented error codes and the output time base. The Rust workspace crates are internal.
+Preview builds target Apple Silicon macOS, Linux x64 and experimental Windows x64. Check the workflow run for each specific build. The macOS CI subset covers native WAV and MCP. Run the complete FFmpeg suite locally as well. The public contract comprises the two executables, the v1 JSON job, documented error codes and the output time base. The Rust workspace crates are internal.
 
 | Area | Passing evidence |
 |---|---|
+| MCP | Check read-only discovery and image previews, path restrictions, compact and full plans, single-use execution and output verification |
 | Agent interface | Version, discoverable schema, JSON on success and failure, stdin and file jobs, compatibility with unversioned jobs, bounded inputs |
 | Dialogue | Select or drop numbered words or lines, protect required text, remove consecutive duplicates on request, reject ambiguous timing, retime captions through cuts and goals |
 | Output integrity | Dry run has no output files. Never overwrite an existing path. Check FFmpeg stream types, duration, codecs and video dimensions before publication. Run read-only `verify` for a full FFmpeg decode, native WAV sample comparison and requested subtitle comparison |

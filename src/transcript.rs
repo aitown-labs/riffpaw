@@ -27,6 +27,8 @@ pub struct Transcript {
     pub protect: Vec<usize>,
     #[serde(default)]
     pub dedupe_adjacent: bool,
+    #[serde(default)]
+    pub allow_speech_edits: bool,
     pub subtitles: Option<String>,
     #[serde(skip)]
     pub dest: Option<PathBuf>,
@@ -182,7 +184,7 @@ impl Transcript {
         Ok(())
     }
 
-    pub fn select(&self, duration: u64) -> Result<Selection<'_>> {
+    pub fn select(&self, duration: u64, dedupe: bool) -> Result<Selection<'_>> {
         let cues = self
             .cues
             .as_deref()
@@ -210,7 +212,7 @@ impl Transcript {
         if !protected.is_disjoint(&removed) {
             return fail("protected_cue", "A required cue was selected for removal");
         }
-        if self.dedupe_adjacent {
+        if dedupe && self.dedupe_adjacent {
             let mut previous = None;
             for (index, cue) in cues.iter().enumerate() {
                 let id = index + 1;

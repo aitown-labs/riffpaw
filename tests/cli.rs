@@ -648,3 +648,59 @@ fn rejects_bad_stdin_with_structured_errors() {
         assert_eq!(value["error"]["code"], code);
     }
 }
+
+#[test]
+fn mcp_readonly_preview_returns_one_image_and_no_output_files() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let dir = tempdir().unwrap();
+    let d = dir.path();
+    ffmpeg(
+        d,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=25:duration=2",
+            "-c:v",
+            "libx264",
+            "take.mp4",
+        ],
+    );
+    let mut child = Command::new(env!("CARGO_BIN_EXE_riffpaw"))
+        .args(["mcp", "--root"])
+        .arg(d)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for req in [
+        json!({"id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+        json!({"id":2,"method":"tools/call","params":{"name":"riffpaw_preview","arguments":{"input":"take.mp4","frames":3,"range_ms":[200,1800]}}}),
+        json!({"id":3,"method":"tools/call","params":{"name":"riffpaw_scenes","arguments":{"input":"take.mp4"}}}),
+    ] {
+        let mut req = req;
+        req["jsonrpc"] = json!("2.0");
+        writeln!(input, "{req}").unwrap();
+    }
+    drop(input);
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let responses: Vec<Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    let r = &responses[1]["result"];
+    assert_eq!(r["isError"], false, "{}", r["structuredContent"]["error"]);
+    let meta = &r["structuredContent"];
+    assert!(meta.get("output").is_none() && meta.get("jpeg").is_none());
+    assert_eq!(meta["frames_ms"].as_array().unwrap().len(), 3);
+    assert_eq!(r["content"][1]["mimeType"], "image/jpeg");
+    let image = STANDARD
+        .decode(r["content"][1]["data"].as_str().unwrap())
+        .unwrap();
+    assert!(image.starts_with(&[255, 216]) && image.ends_with(&[255, 217]));
+    assert!(responses[2]["result"]["structuredContent"]["scenes_ms"].is_array());
+    assert_eq!(fs::read_dir(d).unwrap().count(), 1);
+}

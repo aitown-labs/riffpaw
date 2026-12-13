@@ -53,7 +53,7 @@ for binary in ("riffpaw", "riffpaw-audio"):
 for name in ("README.md","LICENSE","CHANGELOG.md","QUICKSTART.md"):
     files[name] = Path(name)
 for pattern in (
-    "docs/*.md", "docs/*.json", "docs/index.html", "docs/assets/*",
+    "scripts/benchmark.py", "docs/*.md", "docs/*.json", "docs/index.html", "docs/assets/*",
     "examples/*.json", "examples/*.srt", "examples/*.sh",
 ):
     for file in sorted(ROOT.glob(pattern)):
