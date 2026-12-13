@@ -152,8 +152,10 @@ with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="Setup ") as tm
     if (len(server["args"]) != 3 or server["args"][:2] != ["mcp", "--root"]
             or not Path(server["args"][2]).samefile(dest / "media")):
         raise SystemExit("Unexpected MCP root or render permission")
-    for name in files:
-        if (dest / name).read_bytes() != payload[name]:
+    if (dest / archive.name).read_bytes() != archive.read_bytes():
+        raise SystemExit("Retained ZIP with dependency licenses differs from package")
+    for name in payload:
+        if not name.startswith("licenses/") and (dest / name).read_bytes() != payload[name]:
             raise SystemExit("Installed file differs from package: " + name)
     if sorted(p.name for p in (dest / "media").iterdir()) != ["edit.json", "riff.srt", "riff.wav"]:
         raise SystemExit("Unexpected demo media")
