@@ -396,3 +396,31 @@ fn brief_preserves_approved_id_and_verification_in_cli_and_mcp() {
     assert_eq!(r["duration_ms"], 6000);
     assert!(r["transcript"].get("cues").is_none());
 }
+
+#[test]
+fn compact_guide_and_srt_window_match_mcp_and_cli() {
+    let (tmp, _) = fixture();
+    let d = tmp.path();
+    let guide = cli(d, &["guide"], true);
+    assert!(guide.to_string().len() < 1400);
+    assert_eq!(
+        guide["jobs"]["cut_with_srt"]["transcript"]["window_ms"],
+        json!([500, 8000])
+    );
+    let job = json!({"input":"riff.wav","output":"part.wav",
+        "transcript":{"srt":"riff.srt","window_ms":[2500,6500],"subtitles":"part.srt"}});
+    fs::write(d.join("job.json"), job.to_string()).unwrap();
+    let p = cli(d, &["--brief", "harness", "plan", "job.json"], true);
+    assert_eq!(p["transcript"]["clipped"], json!([2, 4]));
+    let mut c = Client::connect(d, true);
+    let plan = c.call("riffpaw_plan", job);
+    assert_eq!(plan["plan_id"], p["plan_id"]);
+    let r = c.call("riffpaw_run", json!({"brief":true,"plan_id":p["plan_id"]}));
+    assert_eq!(r["duration_ms"], 4000);
+    assert_eq!(r["transcript"]["count"], 3);
+    assert_eq!(r["transcript"]["clipped"], json!([2, 4]));
+    assert!(r["transcript"].get("cues").is_none());
+    assert!(fs::read_to_string(d.join("part.srt"))
+        .unwrap()
+        .contains("00:00:03,500 --> 00:00:04,000"));
+}

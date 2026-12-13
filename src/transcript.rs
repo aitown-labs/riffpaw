@@ -20,6 +20,7 @@ pub struct Cue {
 pub struct Transcript {
     pub cues: Option<Vec<Cue>>,
     pub srt: Option<String>,
+    pub window_ms: Option<Range>,
     #[serde(default)]
     pub drop: Option<Vec<usize>>,
     pub keep_only: Option<Vec<usize>>,
@@ -182,6 +183,66 @@ impl Transcript {
             self.dest = Some(path);
         }
         Ok(())
+    }
+
+    /// Clip to a single explicit source window, retaining the original cue IDs
+    /// and any gaps. This is the only edit that may shorten a retained cue.
+    pub fn window(&self, range: Range, duration: u64) -> Result<Captions> {
+        let [start, end] = range;
+        if start >= end || end > duration {
+            return Err(invalid(
+                "window_ms must be a positive range within the source",
+            ));
+        }
+        if self.drop.is_some()
+            || self.keep_only.is_some()
+            || self.dedupe_adjacent
+            || self.allow_speech_edits
+        {
+            return fail(
+                "conflicting_edits",
+                "Use window_ms without transcript selection or deduplication",
+            );
+        }
+        let mut selection = self.select(duration, false)?;
+        let protected: BTreeSet<_> = self.protect.iter().copied().collect();
+        let mut clipped = Vec::new();
+        let mut adjusted = Vec::new();
+        for (id, cue) in selection.kept {
+            let [a, b] = cue.range_ms;
+            if (a < start || b > end) && protected.contains(&id) {
+                return fail(
+                    "protected_cue",
+                    "window_ms must fully contain each protected cue",
+                );
+            }
+            if a >= end || b <= start {
+                selection.removed.push(id);
+                continue;
+            }
+            let range_ms = [a.max(start), b.min(end)];
+            if range_ms != cue.range_ms {
+                clipped.push(id);
+            }
+            adjusted.push((
+                id,
+                Cue {
+                    range_ms,
+                    text: cue.text.clone(),
+                },
+            ));
+        }
+        if adjusted.is_empty() {
+            return fail("empty_edit", "No caption overlaps window_ms");
+        }
+        let windowed = Selection {
+            base: vec![range],
+            kept: adjusted.iter().map(|(i, c)| (*i, c)).collect(),
+            removed: selection.removed,
+        };
+        let mut result = windowed.captions(&[range], &self.subtitles)?;
+        result.summary["clipped"] = json!(clipped);
+        Ok(result)
     }
 
     pub fn select(&self, duration: u64, dedupe: bool) -> Result<Selection<'_>> {

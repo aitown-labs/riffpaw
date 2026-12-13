@@ -303,3 +303,67 @@ fn timing_goal_cannot_remove_a_quiet_caption() {
     assert_eq!(r["error"]["details"]["nearest_ms"], 4000);
     assert!(!d.join("out.wav").exists());
 }
+
+#[test]
+fn window_keeps_gaps_and_clips_only_overlapping_cues() {
+    let tmp = input();
+    let d = tmp.path();
+    job(
+        d,
+        json!({"transcript":{"cues":cues(),"window_ms":[1200,3600],"subtitles":"part.srt"}}),
+    );
+    let p = run(d, &["plan", "edit.json"], true);
+    assert_eq!(p["keep_ms"], json!([[1200, 3600]]));
+    assert_eq!(p["transcript"]["clipped"], json!([2, 3]));
+    assert_eq!(p["transcript"]["removed"], json!([1]));
+    assert_eq!(p["transcript"]["cues"][1]["range_ms"], json!([1800, 2400]));
+    assert!(!d.join("part.srt").exists());
+    run(d, &["render", "edit.json"], true);
+    assert_eq!(
+        fs::read_to_string(d.join("part.srt")).unwrap(),
+        "1\n00:00:00,000 --> 00:00:00,800\n你好\n\n2\n00:00:01,800 --> 00:00:02,400\n再见\n\n"
+    );
+    run(d, &["verify", "edit.json"], true);
+    fs::write(d.join("part.srt"), "tampered").unwrap();
+    run(d, &["verify", "edit.json"], false);
+}
+
+#[test]
+fn window_respects_protection_boundaries_and_edit_exclusivity() {
+    let tmp = input();
+    let d = tmp.path();
+    for (fields, code) in [
+        (
+            json!({"window_ms":[1000,3000],"protect":[1]}),
+            "protected_cue",
+        ),
+        (
+            json!({"window_ms":[500,2000],"protect":[1]}),
+            "protected_cue",
+        ),
+        (json!({"window_ms":[2000,3000]}), "empty_edit"),
+        (json!({"window_ms":[1000,1000]}), "invalid_transcript"),
+        (json!({"window_ms":[0,4001]}), "invalid_transcript"),
+        (
+            json!({"window_ms":[0,2000],"drop":[1]}),
+            "conflicting_edits",
+        ),
+        (
+            json!({"window_ms":[0,2000],"dedupe_adjacent":true}),
+            "conflicting_edits",
+        ),
+    ] {
+        let mut spec = fields;
+        spec["cues"] = cues();
+        job(d, json!({"transcript":spec}));
+        err(d, code);
+    }
+    let mut spec = json!({"transcript":{"window_ms":[1000,3000],"protect":[2],"cues":cues()}});
+    job(d, spec.clone());
+    let p = run(d, &["plan", "edit.json"], true);
+    assert_eq!(p["transcript"]["removed"], json!([1, 3]));
+    assert_eq!(p["transcript"]["clipped"], json!([]));
+    spec["trim_edges"] = json!(true);
+    job(d, spec);
+    err(d, "conflicting_edits");
+}

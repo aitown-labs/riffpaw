@@ -2,19 +2,19 @@
 
 ![RiffPaw — Audio and video editing for AI agents](docs/assets/banner.png)
 
-**1.1.0-preview.4** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0-preview.5** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
 
 A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budget and it finds cuts in quiet passages or reports how close it can get. Describe the edit in JSON. The CLI probes the source, resolves cuts, renders locally and checks the output before publishing the file. Speech detection runs locally with a bundled detector. No separate model download or cloud account is required.
 
 [Watch the 23-second edit](docs/assets/demo.mp4) · [Original riff](docs/assets/riff.wav) · [Edited riff](docs/assets/after.wav) · [Homepage source](docs/index.html)
 
-For WAV mastering conflicts, [review a measured limiter proposal](docs/contract.md#mastering-recovery) and re-plan before exporting.
+**Agents** · Start with `./bin/riffpaw guide` for four short JSON recipes. Put `--brief` before `plan`, `render` or `verify`. Use `transcript.window_ms` to cut a continuous range and retime its SRT in one job. Native WAV supports `master.hum_hz` for fixed mains hum and opt-in `master.auto_limit` for loudness conflicts. [Editing contract](docs/contract.md#continuous-caption-window)
 
 ## Try it without a build
 
-[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.4/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. [Setup guide](docs/harness.md#local-setup). Manual extraction below works without Python.
+[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.5/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. [Setup guide](docs/harness.md#local-setup). Manual extraction below works without Python.
 
-[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.4) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
+[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.5) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
 
 | macOS and Linux | Windows PowerShell |
 |---|---|
@@ -162,6 +162,7 @@ Run one command per task. Each command writes one JSON object to stdout. A nonze
 |---|---|
 | `riffpaw --version` | CLI and job schema versions |
 | `riffpaw schema` | Machine-readable JSON Schema under `schema` |
+| `riffpaw guide` | Compact machine-readable recipes for common edits |
 | `riffpaw cues FILE.srt` | Ordered, validated transcript cues |
 | `riffpaw verify JOB.json` | Recheck an existing export and optional subtitles against the source job |
 | `riffpaw inspect FILE` | First audio and video stream summary, dimensions and duration in ms |
@@ -259,7 +260,7 @@ For speech with a background bed, a job can include any of these optional contro
 - The temporary output is re-opened and metered. Publication requires zero clamped samples, true peak at or below the requested ceiling and measured loudness within 0.3 LU of the requested target. A `peak_conflict` suggests a lower target or compression. Silence and very short sources can return `unmeasurable_loudness`. The previous file is never replaced.
 - The loudness meter uses the ebur128 Rust library. Missing readings are null. Loudness range is omitted as a measurement (null) for material below three seconds. Meter implementations can differ, especially on short clips.
 - `dominant_hz` is the strongest non-DC bin across 2048-frame Hann windows, summed by channel power. `quiet_p10_dbfs` estimates the lower tenth percentile of window RMS in whole dB. Digital silence yields null. This is a quiet-level proxy, not an isolated noise measurement.
-- Put `--brief` first for a smaller response. It skips the spectral scan for `meter`, omits pause locations for `analyze` and returns key outcomes for `render`. Errors and plans retain their details.
+- Put `--brief` first for a smaller response. It skips the spectral scan for `meter`, omits pause locations for `analyze` and returns key outcomes for `render`. Brief plans retain warnings, cut times and removed cue IDs. Use full plans for caption text and individual timings.
 
 ## Verification and limits
 

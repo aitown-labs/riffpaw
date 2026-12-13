@@ -1,14 +1,26 @@
 # RiffPaw 1.1 预览版快速上手
 
+## 给 AI 的最短路径
+
+安装后运行 `./bin/riffpaw guide`，Windows 使用 `.\bin\riffpaw.exe guide`，直接获得四个 JSON 示例。短回执用 `--brief`，放在命令前。把以下任务保存为 `clip.json`，执行 `./bin/riffpaw --brief render clip.json` 即可同时生成视频和字幕。
+
+```json
+{"input":"take.mp4","output":"clip.mp4","transcript":{"srt":"take.srt","window_ms":[1500,9500],"subtitles":"clip.srt"}}
+```
+
+时间单位为毫秒，保留起点，排除终点。字幕在边界处截短，句间间隔保留。剪点可能切到人声，先用 `--brief plan clip.json` 检查 `clipped` 中的原字幕编号。受保护的字幕必须完整保留。
+
+原生 WAV 的稳定工频嗡声可以用 `"master":{"hum_hz":50}`，按实际频率选择 50 或 60。设置 `"master":{"target_lufs":-18,"ceiling_dbtp":-2,"auto_limit":true}` 时，只有恒定增益导致峰值超限才会试算并选择限幅参数。它可能改变听感，导出前建议预演。
+
 ## 快速安装
 
-有 Python 3.9 或更新版本时，可以[下载 install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.4/install.py)，核对来源并查看脚本。在下载目录运行 `python3 -I install.py`，Windows 用 `py -3 -I install.py`。脚本自动选择平台，核对 ZIP 的 SHA-256，试剪并生成只读 MCP 配置。预览版未做发行者签名或 macOS 公证。请遵守设备的信任策略。
+有 Python 3.9 或更新版本时，可以[下载 install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.5/install.py)，核对来源并查看脚本。在下载目录运行 `python3 -I install.py`，Windows 用 `py -3 -I install.py`。脚本自动选择平台，核对 ZIP 的 SHA-256，试剪并生成只读 MCP 配置。预览版未做发行者签名或 macOS 公证。请遵守设备的信任策略。
 
-打开新建的 RiffPaw-1.1.0-preview.4 文件夹。把 mcp-config.json 里的 riffpaw 条目合并到客户端的 mcpServers，保留原有设置并重新连接。安装目录的 `docs` 里有完整指南，`examples` 里有示例任务。media 里已有试剪素材，可以直接试「读取 riff.srt，预演删除相邻重复句」。脚本不会修改客户端或系统设置。换位置后需要重新生成配置。
+打开新建的 RiffPaw-1.1.0-preview.5 文件夹。把 mcp-config.json 里的 riffpaw 条目合并到客户端的 mcpServers，保留原有设置并重新连接。安装目录的 `docs` 里有完整指南，`examples` 里有示例任务。media 里已有试剪素材，可以直接试「读取 riff.srt，预演删除相邻重复句」。脚本不会修改客户端或系统设置。换位置后需要重新生成配置。
 
 ## 手动解压
 
-[下载对应平台的 ZIP 和校验文件](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.4)，按[说明](docs/harness.md)核对 SHA-256 后解压。预览版未做发行者签名或 macOS 公证。
+[下载对应平台的 ZIP 和校验文件](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.5)，按[说明](docs/harness.md)核对 SHA-256 后解压。预览版未做发行者签名或 macOS 公证。
 
 先在解压目录运行 `./bin/riffpaw demo`，Windows PowerShell 用 `.\bin\riffpaw.exe demo`。看到 `verified` 和 `output_ms` 为 6000 就说明试剪通过。示例用完会清理临时文件。
 
@@ -83,6 +95,6 @@ printf '%s' "$job" | ./bin/riffpaw-audio verify -
 
 ## 让 AI 处理响度冲突
 
-预演 WAV 母带任务时，如果返回 `peak_conflict`，先看 `error.details`。当 `search_status` 为 `verified_pcm16` 时，RiffPaw 已按导出精度试算并复测。比较 `before_trim` 和 `predicted` 的响度范围 `range_lu`，判断能否接受动态变化。保留原有设置，只把 `suggested_patch.master.limiter_dbfs` 写入原任务的 `master`，重新预演，确认后再用新的计划 ID 导出。没有建议时可以调整目标或混音，试算有次数和计算量上限。
+预演 WAV 母带任务时，如果返回 `peak_conflict`，先看 `error.details`。当 `search_status` 为 `verified_pcm16` 时，RiffPaw 已按导出精度试算并复测。比较 `before_trim` 和 `predicted` 的响度范围 `range_lu`，判断能否接受动态变化。可选择在原任务的 `master` 中启用 `auto_limit` 重新试算，或保留手动模式，只把 `suggested_patch.master.limiter_dbfs` 写入原任务的 `master`，重新预演，确认后再用新的计划 ID 导出。没有建议时可以调整目标或混音，试算有次数和计算量上限。
 
 遇到 `leading_pause` 或 `trailing_pause` 时，按 `review_cues` 中的原字幕序号 `source_index` 和源时间段 `pause_overlap_ms` 试听。安静处可能有人声，确认后再调整字幕边界。

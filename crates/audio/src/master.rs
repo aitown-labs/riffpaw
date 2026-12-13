@@ -21,6 +21,9 @@ pub struct Master {
     pub compressor: Option<Compressor>,
     pub limiter_dbfs: Option<f64>,
     #[serde(default)]
+    pub auto_limit: bool,
+    pub hum_hz: Option<u16>,
+    #[serde(default)]
     pub tracks: Vec<Track>,
 }
 #[derive(Clone, Deserialize)]
@@ -82,6 +85,19 @@ impl Biquad {
             delay: [[0.; 2]; 2],
         }
     }
+    // Narrow, unity-gain notch with a 4 Hz nominal bandwidth.
+    fn notch(hz: u16, rate: u32) -> Self {
+        let w = std::f64::consts::TAU * f64::from(hz) / f64::from(rate);
+        let alpha = w.sin() * 2. / f64::from(hz);
+        let b0 = 1. / (1. + alpha);
+        let b1 = -2. * w.cos() * b0;
+        Self {
+            b: [b0, b1, b0],
+            a: [b1, (1. - alpha) * b0],
+            delay: [[0.; 2]; 2],
+        }
+    }
+
     fn apply(&mut self, c: usize, x: f64) -> f64 {
         let d = &mut self.delay[c];
         let y = self.b[0] * x + d[0];
@@ -93,6 +109,9 @@ impl Biquad {
 
 impl Master {
     fn validate(&self, rate: u32, len: u32) -> Result<()> {
+        if !matches!(self.hum_hz, None | Some(50 | 60)) {
+            return Err(invalid("hum_hz must be 50 or 60"));
+        }
         if self
             .target_lufs
             .is_some_and(|v| !(-40.0..=-5.0).contains(&v))
@@ -167,6 +186,7 @@ impl Wav {
             .zip(&master.tracks)
             .map(|(wav, t)| (wav.samples(), frames(t.start_ms, rate), linear(t.gain_db)))
             .collect();
+        let mut notch = master.hum_hz.map(|hz| Biquad::notch(hz, rate));
         let mut eq = master.eq.as_ref().map(|e| Biquad::new(e, rate));
         let mut comp_gain = 1f64;
         let mut held_peak = 0f64;
@@ -174,6 +194,11 @@ impl Wav {
         let mut limit_gain = 1f64;
         let attack = (-1. / (0.005 * f64::from(rate))).exp();
         let release = (-1. / (0.080 * f64::from(rate))).exp();
+        let limit_release = if master.auto_limit {
+            (-1. / (0.015 * f64::from(rate))).exp()
+        } else {
+            release
+        };
         let limit = master.limiter_dbfs.map(linear);
         let fade_in = frames(master.fade_in_ms, rate);
         let fade_out = frames(master.fade_out_ms, rate);
@@ -195,6 +220,9 @@ impl Wav {
                                 *v += value? * *gain;
                             }
                         }
+                    }
+                    if let Some(filter) = &mut notch {
+                        *v = filter.apply(ch, *v);
                     }
                     if let Some(filter) = &mut eq {
                         *v = filter.apply(ch, *v);
@@ -225,7 +253,7 @@ impl Wav {
                 }
                 if let Some(ceiling) = limit {
                     let desired = (ceiling / (peak * gain)).min(1.);
-                    limit_gain = desired.min(1. + release * (limit_gain - 1.));
+                    limit_gain = desired.min(1. + limit_release * (limit_gain - 1.));
                     gain *= limit_gain;
                 }
                 for v in frame.iter_mut() {

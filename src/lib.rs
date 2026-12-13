@@ -341,7 +341,8 @@ fn edit_wav(
         }
         report["fit"] = json!(fit);
     }
-    let trim = if let Some(master) = &job.master {
+    let mut mix = job.master.clone();
+    let trim = if let Some(master) = &mut mix {
         master::plan(
             &mut wav,
             &cuts,
@@ -364,7 +365,7 @@ fn edit_wav(
         let file = tempfile::Builder::new()
             .suffix(".wav")
             .tempfile_in(delivery.dir)?;
-        let stats = if let Some(master) = &job.master {
+        let stats = if let Some(master) = &mix {
             wav.write_master(file.as_file(), &cuts, master, trim)
         } else {
             wav.render(file.as_file(), &cuts, job.gain_db)
@@ -387,7 +388,7 @@ fn edit_wav(
         );
     }
     report["actual"] = wav_info(&actual);
-    if let Some(master) = &job.master {
+    if let Some(master) = &mix {
         report["master"]["after"] = json!(master::verify(&mut actual, master, clipped)?);
     }
     if delivery.mode == Mode::Verify {
@@ -396,12 +397,8 @@ fn edit_wav(
             .compare_pcm(
                 &mut actual,
                 &cuts,
-                job.master.as_ref().unwrap_or(&default),
-                if job.master.is_some() {
-                    trim
-                } else {
-                    job.gain_db
-                },
+                mix.as_ref().unwrap_or(&default),
+                if mix.is_some() { trim } else { job.gain_db },
             )
             .map_err(wav_error)?
         {
@@ -419,7 +416,7 @@ fn edit_wav(
         "sample_rate",
         "channels"
     ]);
-    if let Some(master) = &job.master {
+    if let Some(master) = &mix {
         let checks = report["verified"].as_array_mut().unwrap();
         checks.push(json!("true_peak"));
         if delivery.mode == Mode::Render {
@@ -610,6 +607,19 @@ fn execute(mut backend: Backend) -> Result<Value> {
         [cmd] if cmd == "--version" || cmd == "-V" => Ok(
             json!({"ok":true,"name":if backend==Backend::Native{"riffpaw-audio"}else{"riffpaw"},"version":env!("CARGO_PKG_VERSION"),"schema_version":1}),
         ),
+        [cmd] if cmd == "guide" && backend == Backend::Auto => Ok(json!({
+            "ok":true,"schema_version":1,
+            "cli":"riffpaw --brief plan JOB.json | render JOB.json | verify JOB.json (separate commands). Use - for stdin. JSON paths relative to job or cwd for stdin. New outputs only.",
+            "approval":"--brief harness plan JOB.json then --brief harness run JOB.json PLAN_ID",
+            "units":"[start,end) source ms. Choose one edit. WAV master may combine with cuts.",
+            "jobs":{
+              "cut":{"input":"in.mp4","output":"out.mp4","keep_ms":[[0,3000],[5000,8000]]},
+              "cut_with_srt":{"input":"in.mp4","output":"out.mp4","transcript":{"srt":"in.srt","window_ms":[500,8000],"subtitles":"out.srt"}},
+              "hum":{"input":"in.wav","output":"out.wav","keep_ms":[[0,3000]],"master":{"hum_hz":50}},
+              "loudness":{"input":"in.wav","output":"out.wav","master":{"target_lufs":-18,"ceiling_dbtp":-2,"auto_limit":true}}
+            },
+            "notes":"window_ms clips and rebases cues, keeps gaps. hum_hz 50 or 60. Omit auto_limit for gain-only preflight. On peak_conflict, enable auto_limit and re-plan if limiting is acceptable. Check warnings and loudness."
+        })),
         [cmd] if cmd == "schema" => Ok(
             json!({"ok":true,"schema":serde_json::from_str::<Value>(include_str!("../docs/job.schema.json")).expect("checked job schema")}),
         ),
@@ -632,6 +642,7 @@ fn execute(mut backend: Backend) -> Result<Value> {
             }
             if backend == Backend::Auto {
                 commands.extend([
+                    "guide",
                     "demo",
                     "harness plan JOB.json|-",
                     "harness run JOB.json|- PLAN_ID",
@@ -644,10 +655,12 @@ fn execute(mut backend: Backend) -> Result<Value> {
             } else {
                 vec!["--brief"]
             };
-            Ok(
-                json!({"ok":true,"name":"RiffPaw","version":env!("CARGO_PKG_VERSION"),"schema_version":1,"commands":commands,"flags":flags,
-               "example":{"input":"in.wav","output":"out.wav","goal":{"duration_ms":15000,"lock_prefix_ms":0}}}),
-            )
+            let mut help = json!({"ok":true,"name":"RiffPaw","version":env!("CARGO_PKG_VERSION"),"schema_version":1,"commands":commands,"flags":flags,
+               "example":{"input":"in.wav","output":"out.wav","goal":{"duration_ms":15000,"lock_prefix_ms":0}}});
+            if backend == Backend::Auto {
+                help["start_here"] = json!("Run riffpaw guide for compact JSON recipes for cuts, SRT windows, hum and loudness. Use --brief before commands.");
+            }
+            Ok(help)
         }
         _ => fail("usage", "Run --help for supported commands and arguments"),
     }?;
@@ -657,6 +670,18 @@ fn execute(mut backend: Backend) -> Result<Value> {
 fn compact(mut value: Value) -> Value {
     if let Some(map) = value.as_object_mut() {
         if map.get("status").and_then(Value::as_str) == Some("planned") {
+            if map.get("gain_db").and_then(Value::as_f64) == Some(0.) {
+                map.remove("gain_db");
+            }
+            if let Some(auto) = map
+                .get_mut("master")
+                .and_then(|m| m.get_mut("auto_limit"))
+                .and_then(Value::as_object_mut)
+            {
+                if let Some(original) = auto.remove("original") {
+                    auto.insert("original_range_lu".into(), original["range_lu"].clone());
+                }
+            }
             if let Some(t) = map.get_mut("transcript").and_then(Value::as_object_mut) {
                 t.remove("cues");
             }
@@ -676,6 +701,9 @@ fn compact(mut value: Value) -> Value {
             let duration = map["actual"]["duration_ms"].clone();
             map.insert("duration_ms".into(), duration);
             if let Some(m) = map.remove("master") {
+                if let Some(limit) = m["auto_limit"].get("limiter_dbfs") {
+                    map.insert("auto_limiter_dbfs".into(), limit.clone());
+                }
                 map.insert("loudness".into(), m["after"].clone());
             }
             if let Some(stats) = map.remove("signal") {
@@ -689,6 +717,7 @@ fn compact(mut value: Value) -> Value {
                         | "output"
                         | "duration_ms"
                         | "loudness"
+                        | "auto_limiter_dbfs"
                         | "speech_guard"
                         | "warnings"
                         | "transcript"

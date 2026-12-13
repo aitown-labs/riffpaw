@@ -13,6 +13,12 @@ Run `riffpaw --version` to discover the executable and schema versions. `riffpaw
 
 A successful job returns `status` equal to `planned`, `rendered` or `verified`. Full receipts include `backend`, `output`, `keep_ms`, `expected_ms` and `tolerance_ms`. Completed renders and checks add `actual` and `verified`. Brief mode omits the cue list on completed jobs. Clients should accept new response fields. Breaking changes to documented job fields, statuses or units require a new schema major. The Rust crates are internal implementation details.
 
+## Continuous caption window
+
+Use `{"input":"in.mp4","output":"out.mp4","transcript":{"srt":"in.srt","window_ms":[500,8000],"subtitles":"out.srt"}}` for an explicit continuous cut. Inline `cues` also work. The half-open source interval must be nonempty and within the media. The entire media interval is retained, including gaps. At least one cue must overlap it. Intersect overlapping cue times with the window, subtract its start, keep the text and renumber the sidecar. The receipt gives one-based original IDs in `removed` and `clipped`. A protected cue must fit completely.
+
+An explicit window can cut through a spoken word. Review the boundary. Omit `keep_ms`, `drop`, `keep_only`, automatic deduplication, speech edits, speech guard, goals, edge trimming and pause shortening. The default behavior for existing transcript jobs is unchanged.
+
 ## Text decisions
 
 Supply timed words, sentences or caption lines from a transcriber or an editor. RiffPaw runs without a transcription service. For example, an agent can decide to drop a false start, remove a repeated phrase and pin the final line.
@@ -80,8 +86,12 @@ With trim_edges, speech_guard, explicit drop and transcript.allow_speech_edits t
 
 ## Mastering recovery
 
-For native WAV plans, `peak_conflict` remains an error. No plan ID is issued and no output is written. `error.details` gives the original `before_trim` measurements, `target_lufs`, `ceiling_dbtp`, `required_gain_db` and `peak_excess_db`. `safe_target_lufs` estimates a lower target from peak headroom alone and is null outside the supported range. Always re-plan.
+For native WAV, `master.hum_hz` accepts 50 or 60 for a narrow notch on the mixed channels before EQ. Use it only for a known steady tone. It also attenuates wanted sound near the chosen frequency.
+
+`master.auto_limit` defaults to false. Enable it with `target_lufs` and omit `limiter_dbfs` to allow a measured correction when constant gain would exceed the ceiling. The automatic limiter uses a 15 ms release, compared with 80 ms for the manual setting. Search and validation use the same limits below. If selected, `master.auto_limit` in a full receipt reports the chosen setting, trial count and original and predicted levels. Brief plans show the original range in LU. Brief render and verify receipts return `auto_limiter_dbfs` when applied. Inspect dynamics and listen for artifacts. Processing is recomputed on render and verification. A failed search preserves the conflict error and writes nothing.
+
+For native WAV plans without automatic limiting, `peak_conflict` remains an error. No plan ID is issued and no output is written. `error.details` gives the original `before_trim` measurements, `target_lufs`, `ceiling_dbtp`, `required_gain_db` and `peak_excess_db`. `safe_target_lufs` estimates a lower target from peak headroom alone and is null outside the supported range. Always re-plan.
 
 Planning tries up to ten progressively stronger limiter settings on the edited mix, with a budget of 120 million additional input samples counting channels and layers. `trials` counts candidate settings. Only `search_status: "verified_pcm16"` includes `predicted` and `suggested_patch`. RiffPaw measures the final rounded PCM in memory, requiring zero clipped samples, loudness within 0.3 LU of target and at least 0.20 dB peak headroom below the ceiling on the built-in meter. Other meters can differ. Listen for lost dynamics. Merge only `master.limiter_dbfs` into the job, retaining all other fields, and obtain a fresh plan before exporting.
 
-`no_verified_candidate` means the sampled settings did not yield a verified proposal. `budget_exhausted` means too little work remained for another trial and its verification. `measurement_failed` reports a failed optional pass. Direct render and verify skip the search (`plan_required`). None establishes that the target is impossible.
+`no_verified_candidate` means the sampled settings did not yield a verified proposal. `budget_exhausted` means too little work remained for another trial and its verification. `measurement_failed` reports a failed optional pass. Without automatic limiting, direct render and verify skip the search (`plan_required`). None establishes that the target is impossible.

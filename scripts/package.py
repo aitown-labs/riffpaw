@@ -110,6 +110,9 @@ def check_bundle(candidate):
                 if (reply["name"], reply["version"]) != (program, version):
                     raise SystemExit("Unexpected executable in archive")
         combined = root / "bin" / ("riffpaw" + EXE)
+        guide = json.loads(subprocess.check_output([combined, "guide"], cwd=root))
+        if set(guide["jobs"]) != {"cut", "cut_with_srt", "hum", "loudness"}:
+            raise SystemExit("Incomplete agent guide")
         demo = json.loads(subprocess.check_output([combined, "demo"], cwd=root))
         if demo["status"] != "verified" or demo["frames"] != 288000:
             raise SystemExit("Bundled harness demo failed")

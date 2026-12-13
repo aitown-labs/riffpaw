@@ -188,6 +188,94 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "required": [
+          "transcript"
+        ],
+        "properties": {
+          "transcript": {
+            "required": [
+              "window_ms"
+            ]
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "goal"
+              ]
+            },
+            {
+              "required": [
+                "shorten_pauses"
+              ]
+            },
+            {
+              "required": [
+                "trim_edges"
+              ],
+              "properties": {
+                "trim_edges": {
+                  "const": true
+                }
+              }
+            },
+            {
+              "required": [
+                "speech_guard"
+              ],
+              "properties": {
+                "speech_guard": {
+                  "const": true
+                }
+              }
+            }
+          ]
+        },
+        "properties": {
+          "transcript": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "drop"
+                  ]
+                },
+                {
+                  "required": [
+                    "keep_only"
+                  ]
+                },
+                {
+                  "required": [
+                    "dedupe_adjacent"
+                  ],
+                  "properties": {
+                    "dedupe_adjacent": {
+                      "const": true
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "allow_speech_edits"
+                  ],
+                  "properties": {
+                    "allow_speech_edits": {
+                      "const": true
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -314,6 +402,10 @@
         "allow_speech_edits": {
           "type": "boolean",
           "description": "With speech_guard, permit explicit drop or keep_only to remove speech. Automatic cuts remain protected."
+        },
+        "window_ms": {
+          "$ref": "#/$defs/range",
+          "description": "Continuous source interval. Clip and rebase overlapping cues, preserving gaps. No automatic or selection edits."
         }
       },
       "oneOf": [
@@ -446,8 +538,44 @@
           "items": {
             "$ref": "#/$defs/track"
           }
+        },
+        "hum_hz": {
+          "type": "integer",
+          "enum": [
+            50,
+            60
+          ],
+          "description": "Narrow notch at 50 or 60 Hz."
+        },
+        "auto_limit": {
+          "type": "boolean",
+          "description": "On peak conflict, use a measured limiter if available. Needs target_lufs. Omit limiter_dbfs."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "auto_limit"
+            ],
+            "properties": {
+              "auto_limit": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target_lufs"
+            ],
+            "not": {
+              "required": [
+                "limiter_dbfs"
+              ]
+            }
+          }
+        }
+      ]
     }
   }
 }

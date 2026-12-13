@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.0-preview.5
+
+- Start with `riffpaw guide` for four compact JSON recipes. Brief plans omit neutral gain and summarize original dynamics when automatic limiting is active.
+- Cut one continuous interval and retime a transcript with `transcript.window_ms`. Keep gaps and report clipped cue IDs.
+- Suppress stable 50 or 60 Hz hum in native WAV. Opt in to measured automatic limiting on loudness conflicts. Existing manual limiter settings keep their original release.
+
 ## 1.1.0-preview.4
 
 - Test limiter settings for native WAV peak conflicts during planning. Offer a field-level patch only after measuring the predicted 16-bit samples at the original loudness and ceiling.

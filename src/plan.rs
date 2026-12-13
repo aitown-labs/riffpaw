@@ -72,6 +72,28 @@ impl Job {
                 protected: vec![],
             });
         }
+        if let Some((t, range)) = self
+            .transcript
+            .as_ref()
+            .and_then(|t| t.window_ms.map(|r| (t, r)))
+        {
+            if self.trim_edges
+                || self.shorten_pauses.is_some()
+                || self.goal.is_some()
+                || self.speech_guard
+            {
+                return fail(
+                    "conflicting_edits",
+                    "Use transcript.window_ms without automatic cuts or speech_guard",
+                );
+            }
+            return Ok(Resolved {
+                cuts: vec![range],
+                fit: None,
+                captions: Some(t.window(range, duration)?),
+                protected: vec![],
+            });
+        }
         let selection = self
             .transcript
             .as_ref()

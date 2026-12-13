@@ -542,3 +542,93 @@ fn peak_conflict_offers_only_a_replayable_measured_limiter() {
     assert_eq!(details["search_status"], "no_verified_candidate");
     assert!(details.get("suggested_patch").is_none());
 }
+
+#[test]
+fn automatic_limiting_is_explicit_and_reproducible() {
+    let tmp = tempdir().unwrap();
+    let d = tmp.path();
+    write_wave(
+        d,
+        48000,
+        1,
+        16,
+        (0..48000).map(|i| {
+            if i == 24000 {
+                32000
+            } else {
+                (1200. * (i as f64 * 0.1).sin()) as i32
+            }
+        }),
+    );
+    for fields in [
+        json!({"auto_limit":true}),
+        json!({"auto_limit":true,"target_lufs":-16,"limiter_dbfs":-2}),
+        json!({"hum_hz":51}),
+    ] {
+        job(d, json!({"master":fields}));
+        assert_eq!(
+            audio(d, "render", "job.json", false)["error"]["code"],
+            "invalid_master"
+        );
+        assert!(!d.join("out.wav").exists());
+    }
+    job(
+        d,
+        json!({"master":{"auto_limit":true,"target_lufs":-5,"ceiling_dbtp":-12}}),
+    );
+    assert_eq!(
+        audio(d, "render", "job.json", false)["error"]["code"],
+        "peak_conflict"
+    );
+    assert!(!d.join("out.wav").exists());
+    job(
+        d,
+        json!({"master":{"auto_limit":true,"target_lufs":-16,"ceiling_dbtp":-1.5}}),
+    );
+    let plan = audio(d, "plan", "job.json", true);
+    let choice = &plan["master"]["auto_limit"];
+    assert!(choice["limiter_dbfs"].as_f64().unwrap() < 0.);
+    let r = audio(d, "render", "job.json", true);
+    assert_eq!(r["master"]["after"], choice["predicted"]);
+    let v = audio(d, "verify", "job.json", true);
+    assert_eq!(v["master"]["auto_limit"], *choice);
+}
+
+#[test]
+fn notch_rejects_mains_on_both_channels_and_preserves_the_other_tone() {
+    for hz in [50., 60.] {
+        let tmp = tempdir().unwrap();
+        let d = tmp.path();
+        let sine = |i: usize, f: f64| (std::f64::consts::TAU * f * i as f64 / 48000.).sin();
+        write_wave(
+            d,
+            48000,
+            2,
+            16,
+            (0..48000).flat_map(|i| {
+                let x = (4000. * sine(i, hz) + 3000. * sine(i, 500.)) as i32;
+                [x, -x]
+            }),
+        );
+        job(
+            d,
+            json!({"master":{"hum_hz":hz as u16,"auto_limit":true,"target_lufs":-20}}),
+        );
+        let p = audio(d, "plan", "job.json", true);
+        assert!(p["master"].get("auto_limit").is_none());
+        audio(d, "render", "job.json", true);
+        audio(d, "verify", "job.json", true);
+        let samples = read_samples(d);
+        for ch in [0, 1] {
+            let projection = |f| {
+                (24000..48000)
+                    .map(|i| f64::from(samples[i * 2 + ch]) * sine(i, f))
+                    .sum::<f64>()
+                    .abs()
+                    / 12000.
+            };
+            assert!(projection(500.) > 1500.);
+            assert!(projection(hz) < 0.01 * projection(500.));
+        }
+    }
+}

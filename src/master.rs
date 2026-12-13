@@ -15,6 +15,12 @@ pub fn meter(path: &Path, brief: bool) -> Result<Value> {
 }
 
 pub fn resolve_paths(master: &mut Master, base: &Path) -> Result<()> {
+    if master.auto_limit && (master.target_lufs.is_none() || master.limiter_dbfs.is_some()) {
+        return fail(
+            "invalid_master",
+            "auto_limit needs target_lufs and cannot override limiter_dbfs",
+        );
+    }
     if master.tracks.len() > 8 {
         return fail("invalid_master", "Use at most eight additional tracks");
     }
@@ -27,7 +33,7 @@ pub fn resolve_paths(master: &mut Master, base: &Path) -> Result<()> {
 pub fn plan(
     wav: &mut Wav,
     cuts: &[[u64; 2]],
-    master: &Master,
+    master: &mut Master,
     report: &mut Value,
     suggest: bool,
 ) -> Result<f64> {
@@ -52,9 +58,24 @@ pub fn plan(
                     "ceiling_dbtp":ceiling, "required_gain_db":(desired*100.).round()/100.,
                     "peak_excess_db":((desired-max_gain-0.02)*100.).round()/100., "safe_target_lufs":fallback,
                     "trials":0, "search_status":"plan_required"});
-                if suggest {
-                    let status = search_limiter(wav, cuts, master, desired, &mut details);
-                    details["search_status"] = json!(status);
+                if suggest || master.auto_limit {
+                    match search_limiter(wav, cuts, master, desired, &mut details) {
+                        Ok(choice) if master.auto_limit => {
+                            master.limiter_dbfs = Some(choice.limit);
+                            report["master"] = json!({"before_trim":choice.mix,"trim_db":(choice.gain*100.).round()/100.,
+                                "target_lufs":target,"ceiling_dbtp":ceiling,
+                                "auto_limit":{"limiter_dbfs":choice.limit,"trials":details["trials"],
+                                "predicted":choice.pcm,"original":before}});
+                            return Ok(choice.gain);
+                        }
+                        Ok(choice) => {
+                            details["search_status"] = json!("verified_pcm16");
+                            details["predicted"] = json!(choice.pcm);
+                            details["suggested_patch"] =
+                                json!({"master":{"limiter_dbfs":choice.limit}});
+                        }
+                        Err(status) => details["search_status"] = json!(status),
+                    }
                 }
                 let message = if details.get("suggested_patch").is_some() {
                     "Review the limiter and predicted dynamics. Merge the suggested field into master and re-plan before rendering.".into()
@@ -78,6 +99,13 @@ pub fn plan(
     Ok(gain)
 }
 
+struct Choice {
+    limit: f64,
+    mix: Loudness,
+    gain: f64,
+    pcm: Loudness,
+}
+
 // True peak can change non-monotonically after limiting. Try lighter settings
 // first and reserve one pass for checking the final quantized samples.
 fn search_limiter(
@@ -86,14 +114,14 @@ fn search_limiter(
     master: &Master,
     desired: f64,
     details: &mut Value,
-) -> &'static str {
+) -> std::result::Result<Choice, &'static str> {
     const MARGIN: f64 = 0.20;
     let Some(target) = master.target_lufs else {
-        return "unmeasurable";
+        return Err("unmeasurable");
     };
     let ceiling = master.ceiling_dbtp.unwrap_or(-1.);
     let Ok(frames) = wav.output_frames(cuts) else {
-        return "measurement_failed";
+        return Err("measurement_failed");
     };
     let work =
         u64::from(frames) * u64::from(wav.info().channels) * (1 + master.tracks.len() as u64);
@@ -110,20 +138,20 @@ fn search_limiter(
             break;
         }
         if passes < 2 {
-            return "budget_exhausted";
+            return Err("budget_exhausted");
         }
         trial.limiter_dbfs = Some(limit);
         details["trials"] = json!(i + 1);
         passes -= 1;
         let Ok(mix) = wav.measure_edit(cuts, &trial) else {
-            return "measurement_failed";
+            return Err("measurement_failed");
         };
         if let (Some(lufs), Some(peak)) = (mix.integrated_lufs, mix.true_peak_dbtp) {
             let gain = target - lufs;
             if peak + gain <= ceiling - MARGIN {
                 passes -= 1;
                 let Ok((pcm, clipped)) = wav.measure_master_output(cuts, &trial, gain) else {
-                    return "measurement_failed";
+                    return Err("measurement_failed");
                 };
                 if clipped == 0
                     && pcm
@@ -131,9 +159,12 @@ fn search_limiter(
                         .is_some_and(|l| (l - target).abs() <= 0.3)
                     && pcm.true_peak_dbtp.is_some_and(|p| p <= ceiling - MARGIN)
                 {
-                    details["predicted"] = json!(pcm);
-                    details["suggested_patch"] = json!({"master":{"limiter_dbfs":limit}});
-                    return "verified_pcm16";
+                    return Ok(Choice {
+                        limit,
+                        mix,
+                        gain,
+                        pcm,
+                    });
                 }
             }
         }
@@ -141,7 +172,7 @@ fn search_limiter(
             break;
         }
     }
-    "no_verified_candidate"
+    Err("no_verified_candidate")
 }
 
 pub fn verify(output: &mut Wav, master: &Master, clipped: u64) -> Result<Loudness> {

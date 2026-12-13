@@ -14,7 +14,19 @@ for path in jobs:
     print("valid", path.name)
 validator.validate({"input":"a.wav","output":"b.wav","trim_edges":True,"speech_guard":True,
                     "transcript":{"srt":"a.srt","drop":[1],"allow_speech_edits":True}})
+window = {"srt":"a.srt","window_ms":[10,2000],"subtitles":"b.srt"}
+validator.validate({"input":"a.mp4","output":"b.mp4","transcript":window})
+validator.validate({"input":"a.wav","output":"b.wav","master":{"auto_limit":True,"target_lufs":-16,"hum_hz":60}})
 bad_jobs = [
+    {"transcript":window, "trim_edges":True},
+    {"transcript":dict(window,drop=[1])},
+    {"transcript":dict(window,keep_only=[2])},
+    {"transcript":dict(window,dedupe_adjacent=True)},
+    {"transcript":window,"goal":{"duration_ms":1000}},
+    {"transcript":window,"keep_ms":[[0,500]]},
+    {"master":{"hum_hz":55}},
+    {"master":{"auto_limit":True}},
+    {"master":{"target_lufs":-16,"auto_limit":True,"limiter_dbfs":-4}},
     {"trim_edges": True, "keep_ms":[[1,2]]},
     {"transcript":{"srt":"a.srt","drop":[1],"allow_speech_edits":True}},
     {"speech_guard":True,"trim_edges":True,"transcript":{"srt":"a.srt","allow_speech_edits":True}},
