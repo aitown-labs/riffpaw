@@ -1,4 +1,4 @@
-# RiffPaw 1.1 预览版快速上手
+# RiffPaw 1.1.0 快速上手
 
 ## 给 AI 的最短路径
 
@@ -19,15 +19,19 @@
 
 时间单位为毫秒，含起点、不含终点。已知工频时可填 `hum_hz` 为 50 或 60。自动检测需要至少 1 秒，无法判断时停止。连续剪辑会裁短边界字幕并保留间隔，可能切到人声。需先确认时用 `harness plan job.json` 查看剪点、`clipped` 和警告，再用 `harness run job.json PLAN_ID` 执行。`apply` 遇到计划警告会在写入前停止。MCP 仍需单独批准导出。每份任务使用一个结构化意图或原有编辑字段。
 
+## 从旧版本升级
+
+请安装到新目录，保留原有媒体工作区。使用 MCP 时，把客户端里的可执行文件路径改到新版本，确认媒体目录正确并重启连接。升级后需要重新预演，旧版计划 ID 无法复用。已有 v1 任务可继续使用原来的编辑字段。
+
 ## 快速安装
 
-有 Python 3.9 或更新版本时，可以[下载 install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.6/install.py)，核对来源并查看脚本。在下载目录运行 `python3 -I install.py`，Windows 用 `py -3 -I install.py`。脚本自动选择平台，核对 ZIP 的 SHA-256，试剪并生成只读 MCP 配置。预览版未做发行者签名或 macOS 公证。请遵守设备的信任策略。
+有 Python 3.9 或更新版本时，可以[下载 install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0/install.py)，核对来源并查看脚本。在下载目录运行 `python3 -I install.py`，Windows 用 `py -3 -I install.py`。脚本自动选择平台，核对 ZIP 的 SHA-256，试剪并生成只读 MCP 配置。安装包未做发行者签名或 macOS 公证。请遵守设备的信任策略。
 
-打开新建的 RiffPaw-1.1.0-preview.6 文件夹。把 mcp-config.json 里的 riffpaw 条目合并到客户端的 mcpServers，保留原有设置并重新连接。安装目录的 `docs` 里有完整指南，`examples` 里有示例任务。media 里已有试剪素材，可以直接试「读取 riff.srt，预演删除相邻重复句」。脚本不会修改客户端或系统设置。换位置后需要重新生成配置。
+打开新建的 RiffPaw-1.1.0 文件夹。把 mcp-config.json 里的 riffpaw 条目合并到客户端的 mcpServers，保留原有设置并重新连接。安装目录的 `docs` 里有完整指南，`examples` 里有示例任务。media 里已有试剪素材，可以直接试「读取 riff.srt，预演删除相邻重复句」。脚本不会修改客户端或系统设置。换位置后需要重新生成配置。
 
 ## 手动解压
 
-[下载对应平台的 ZIP 和校验文件](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.6)，按[说明](docs/harness.md)核对 SHA-256 后解压。预览版未做发行者签名或 macOS 公证。
+[下载对应平台的 ZIP 和校验文件](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0)，按[说明](docs/harness.md)核对 SHA-256 后解压。安装包未做发行者签名或 macOS 公证。
 
 先在解压目录运行 `./bin/riffpaw demo`，Windows PowerShell 用 `.\bin\riffpaw.exe demo`。看到 `verified` 和 `output_ms` 为 6000 就说明试剪通过。示例用完会清理临时文件。
 
@@ -57,7 +61,7 @@
 
 ## Windows 试剪音频
 
-如果拿到的是带 `.exe` 的 Windows 测试包，请解压到本地可写目录，用 PowerShell 7 在包目录执行下列命令。源码版请先按 [README](README.md#windows-quickstart-powershell-7) 编译。
+如果拿到的是带 `.exe` 的 Windows 安装包（实验性支持），请解压到本地可写目录，用 PowerShell 7 在包目录执行下列命令。源码版请先按 [README](README.md#windows-quickstart-powershell-7) 编译。
 
 ```powershell
 $ErrorActionPreference = 'Stop'

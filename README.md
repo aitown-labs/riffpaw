@@ -2,7 +2,7 @@
 
 ![RiffPaw — Audio and video editing for AI agents](docs/assets/banner.png)
 
-**1.1.0-preview.6** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
 
 A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budget and it finds cuts in quiet passages or reports how close it can get. Describe the edit in JSON. The CLI probes the source, resolves cuts, renders locally and checks the output before publishing the file. Speech detection runs locally with a bundled detector. No separate model download or cloud account is required.
 
@@ -10,11 +10,11 @@ A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budge
 
 **Agents** · Run `./bin/riffpaw guide` for compact JSON templates. For an authorized export, save `{"input":"voice.wav","output":"show.wav","intent":{"kind":"podcast"}}` as `job.json` and run `./bin/riffpaw --brief harness apply job.json`. One call checks gain, chooses a limiter if required, renders and verifies. For review first, use `harness plan` and `harness run`. [All five intents](docs/contract.md#edit-intents)
 
-## Try it without a build
+## Install RiffPaw 1.1.0
 
-[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.6/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. [Setup guide](docs/harness.md#local-setup). Manual extraction below works without Python.
+[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. [Setup guide](docs/harness.md#local-setup). Manual extraction below works without Python.
 
-[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.6) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
+[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0) for Apple Silicon macOS, Linux x64 or Windows x64 (experimental). [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder. These builds have no publisher signature or macOS notarization. The [agent manifest](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0/manifest.json) lists the platform URLs and SHA-256 digests.
 
 | macOS and Linux | Windows PowerShell |
 |---|---|
@@ -312,7 +312,7 @@ The JSON report shows per-run timing, median milliseconds, external commands, co
 
 ## Distribution
 
-Preview packages include both CLI binaries. The combined riffpaw executable also serves MCP. Windows support is experimental.
+Release packages include both CLI binaries. The combined riffpaw executable also serves MCP. Windows support is experimental.
 
 Set `CARGO_HOME` to the checkout’s `.tools/cargo` and run `cargo fetch --locked` once. Then run `sh scripts/check.sh` on macOS or Linux, or `pwsh -File scripts/check.ps1` on Windows. Use `python3 scripts/package.py` in a clean checkout to build an offline ZIP with both CLIs, dependency notices, examples and a SHA-256 checksum. The script unpacks a candidate ZIP, runs both executables, renders and verifies the bundled WAV example, then writes the archive. It refuses to replace a previous package. With Python and jsonschema installed, `python3 scripts/check-schema.py` checks the schema and examples. See [engineering acceptance](docs/acceptance.md) for the release scope.
 

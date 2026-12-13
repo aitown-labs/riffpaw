@@ -1,5 +1,13 @@
 # Changes
 
+## 1.1.0
+
+- Install the CLI from a platform ZIP or the pinned Python installer. Use `riffpaw demo` to check an offline edit. Windows x64 support remains experimental.
+- Use the local MCP server for discovery, previews and planning. Export requires explicit opt-in and approval of the latest plan.
+- Use `riffpaw guide` for structured jobs and `harness apply` for an authorized, verified export. Review clipped captions, speech warnings and WAV loudness decisions in the receipt.
+- Existing v1 edit jobs remain supported. After upgrading, regenerate plans and update the MCP executable path. See the [upgrade guide](docs/harness.md#upgrading-to-110).
+- Editing behavior matches Preview 6. The installer, version metadata and documentation now point to the stable release.
+
 ## 1.1.0-preview.6
 
 - Use `harness apply` for a single authorized CLI call with planning, rendering and verification. Plan warnings require review.

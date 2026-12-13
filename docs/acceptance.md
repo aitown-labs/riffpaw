@@ -1,6 +1,6 @@
 # Engineering acceptance
 
-Preview builds target Apple Silicon macOS, Linux x64 and experimental Windows x64. Check the workflow run for each specific build. The macOS CI subset covers native WAV and MCP. Run the complete FFmpeg suite locally as well. The public contract comprises the two executables, the v1 JSON job, documented error codes and the output time base. The Rust workspace crates are internal.
+Release builds target Apple Silicon macOS, Linux x64 and experimental Windows x64. Check the workflow run for each specific build. The macOS CI subset covers native WAV and MCP. Run the complete FFmpeg suite locally as well. The public contract comprises the two executables, the v1 JSON job, documented error codes and the output time base. The Rust workspace crates are internal.
 
 | Area | Passing evidence |
 |---|---|
