@@ -50,6 +50,11 @@ pub fn plan(
             );
         };
         let desired = target - lufs;
+        if let Some(decision) = report.get_mut("decision") {
+            decision["gain_only"] = json!({"input_lufs":lufs,"input_dbtp":before.true_peak_dbtp,
+                "gain_db":(desired*100.).round()/100.,"predicted_dbtp":before.true_peak_dbtp.map(|p|((p+desired)*100.).round()/100.),
+                "peak_conflict":headroom.is_some_and(|max|desired>max+0.02)});
+        }
         if let Some(max_gain) = headroom {
             if desired > max_gain + 0.02 {
                 let safe = ((lufs + max_gain) * 10.).floor() / 10.;
@@ -62,6 +67,9 @@ pub fn plan(
                     match search_limiter(wav, cuts, master, desired, &mut details) {
                         Ok(choice) if master.auto_limit => {
                             master.limiter_dbfs = Some(choice.limit);
+                            if let Some(decision) = report.get_mut("decision") {
+                                decision["limiter_dbfs"] = json!(choice.limit);
+                            }
                             report["master"] = json!({"before_trim":choice.mix,"trim_db":(choice.gain*100.).round()/100.,
                                 "target_lufs":target,"ceiling_dbtp":ceiling,
                                 "auto_limit":{"limiter_dbfs":choice.limit,"trials":details["trials"],

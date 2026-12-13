@@ -17,7 +17,20 @@ validator.validate({"input":"a.wav","output":"b.wav","trim_edges":True,"speech_g
 window = {"srt":"a.srt","window_ms":[10,2000],"subtitles":"b.srt"}
 validator.validate({"input":"a.mp4","output":"b.mp4","transcript":window})
 validator.validate({"input":"a.wav","output":"b.wav","master":{"auto_limit":True,"target_lufs":-16,"hum_hz":60}})
+for intent in [{"kind":"podcast"}, {"kind":"dehum","hum_hz":60},
+               {"kind":"excerpt","range_ms":[5,20],"srt":"a.srt","subtitles":"b.srt"},
+               {"kind":"montage","ranges_ms":[[0,300]]}, {"kind":"shorten","duration_ms":1000}]:
+    validator.validate({"input":"a.wav","output":"b.wav","intent":intent})
 bad_jobs = [
+    {"intent":{"kind":"dehum","hum_hz":55}},
+    {"intent":{"kind":"dehum","duration_ms":30}},
+    {"intent":{"kind":"podcast"},"output":"b.mp4"},
+    {"intent":{"kind":"podcast"},"gain_db":1},
+    {"intent":{"kind":"podcast"},"master":{}},
+    {"intent":{"kind":"excerpt","range_ms":[0,300],"srt":"a.srt"}},
+    {"intent":{"kind":"montage"}},
+    {"intent":{"kind":"shorten","duration_ms":0}},
+    {"intent":{"kind":"other"}},
     {"transcript":window, "trim_edges":True},
     {"transcript":dict(window,drop=[1])},
     {"transcript":dict(window,keep_only=[2])},

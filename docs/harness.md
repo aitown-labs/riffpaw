@@ -1,14 +1,20 @@
 # Agent editing with RiffPaw
 
-[Download the preview](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.5). Choose the ZIP for your CPU and OS and its matching `.zip.sha256`. From the download folder compare the SHA-256 digest before extracting. On macOS use `shasum -a 256 -c NAME.zip.sha256`, on Linux use `sha256sum -c NAME.zip.sha256`, and on Windows compare `(Get-FileHash .\NAME.zip).Hash` with the first field in `Get-Content .\NAME.zip.sha256`. Replace NAME with the actual filename. The preview has no publisher signature or macOS notarization. Follow your device's trust policy.
+[Download the preview](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.6). Choose the ZIP for your CPU and OS and its matching `.zip.sha256`. From the download folder compare the SHA-256 digest before extracting. On macOS use `shasum -a 256 -c NAME.zip.sha256`, on Linux use `sha256sum -c NAME.zip.sha256`, and on Windows compare `(Get-FileHash .\NAME.zip).Hash` with the first field in `Get-Content .\NAME.zip.sha256`. Replace NAME with the actual filename. The preview has no publisher signature or macOS notarization. Follow your device's trust policy.
 
 Run from the extracted directory. On Windows substitute `.\bin\riffpaw.exe` for `./bin/riffpaw`. Local WAV edits work offline. Video and compressed media need compatible FFmpeg and ffprobe executables on the calling process's PATH.
 
 ## Local setup
 
-[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.5/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. The macOS installer uses the system curl for HTTPS downloads. Other platforms use Python’s standard library. The installer selects the build, checks the ZIP against its release checksum, runs the offline demo and prepares `RiffPaw-1.1.0-preview.5` in the current directory. Use `--dest NEW_FOLDER` to change it. For offline setup pass `--archive PATH_TO_ZIP` with the matching checksum beside it. Checksums from the same release detect corruption. They do not authenticate the publisher.
+[Download install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.6/install.py) for local setup with Python 3.9+. Review it and run `python3 -I install.py` or `py -3 -I install.py` on Windows to verify the ZIP, try an edit and generate a read-only MCP configuration. The macOS installer uses the system curl for HTTPS downloads. Other platforms use Python’s standard library. The installer selects the build, checks the ZIP against its release checksum, runs the offline demo and prepares `RiffPaw-1.1.0-preview.6` in the current directory. Use `--dest NEW_FOLDER` to change it. For offline setup pass `--archive PATH_TO_ZIP` with the matching checksum beside it. Checksums from the same release detect corruption. They do not authenticate the publisher.
 
 Open that folder. The CLI lives in `bin`, demo inputs in `media`, guides in `docs` and sample jobs in `examples`. The retained ZIP includes dependency licenses. Merge the riffpaw entry in `mcp-config.json` into a compatible client and reconnect. It uses absolute paths to the installed binary and the dedicated media folder. Regenerate after moving either one. The installer never changes PATH, client settings or an existing installation. Keep the snippet private. To uninstall, disconnect the entry and move your media out before removing this folder.
+
+## Authorized CLI export
+
+For a local edit you are already authorized to export, use `./bin/riffpaw --brief harness apply job.json`. This runs plan, render and verify, including a read-back of the exported file. A plan with warnings stops with `review_required` before writing. Review with `harness plan`, then approve explicitly with `harness run`. Check clipped cues independently. For untrusted jobs always review paths, settings and cuts first. MCP keeps its separate approval step.
+
+Try `{"input":"voice.wav","output":"show.wav","intent":{"kind":"podcast"}}`. Inspect `decision.gain_only` for the original level and projected peak, `decision.limiter_dbfs` for any limiter and `loudness` for the measured result in the brief receipt. [Edit intents](contract.md#edit-intents)
 
 ## Start with a small response
 

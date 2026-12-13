@@ -11,7 +11,7 @@ import sys
 import urllib.request
 import zipfile
 
-VERSION = "1.1.0-preview.5"
+VERSION = "1.1.0-preview.6"
 BASE = f"https://github.com/aitown-labs/riffpaw/releases/download/v{VERSION}/"
 TARGETS = {
     ("Darwin", "arm64"): "aarch64-apple-darwin",

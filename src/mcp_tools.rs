@@ -71,7 +71,7 @@ pub fn tools(render: bool) -> Vec<Value> {
     let schema: Value =
         serde_json::from_str(include_str!("../docs/job.schema.json")).expect("checked schema");
     let mut job = fields(schema.clone(), &schema["$defs"]);
-    job["description"]=json!("Plain filenames. Milliseconds. Use keep_ms alone or transcript.window_ms for continuous cuts with captions. For transcript choose srt or cues and at most one of drop or keep_only. Use master only for WAV.");
+    job["description"]=json!("Plain filenames. Milliseconds. Use input + output + intent for common jobs. Or use keep_ms alone or transcript.window_ms for continuous cuts with captions. For transcript choose srt or cues and at most one of drop or keep_only. Use master only for WAV.");
     job["properties"]["brief"] =
         json!({"type":"boolean","description":"Omit cue text and timings from the receipt."});
     let mut tools=vec![

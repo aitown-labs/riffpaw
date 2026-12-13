@@ -1,5 +1,23 @@
 # RiffPaw CLI contract v1
 
+## Edit intents
+
+Use `input`, `output` and one structured `intent`. The optional `schema_version` remains 1. Omit other edits. Paths, source ranges, backend selection, format checks, planning and output safeguards follow the standard job rules. CLI and MCP accept the same jobs. Run `riffpaw guide` for examples.
+
+| Kind | Fields and behavior |
+|---|---|
+| `excerpt` | `range_ms` selects one source interval. Supply both `srt` and `subtitles` to clip and rebase captions. Review `transcript.clipped` for cuts through cues. |
+| `montage` | `ranges_ms` uses the same limits and ordering as `keep_ms`. |
+| `shorten` | `duration_ms` sets a fitting goal with speech protection. A duration outside the feasible range fails. |
+| `dehum` | Native WAV. Optional `range_ms` selects the interval. Supply `hum_hz` of 50 or 60 or allow automatic detection. |
+| `podcast` | Native WAV. Optional `target_lufs` and `ceiling_dbtp` default to −16 and −1.5. Allow measured automatic limiting on peak conflict. |
+
+Detection samples up to five one-second windows across the selection. A tone must exceed −55 dBFS and dominate the other frequency and nearby bins by over 10 dB in at least two thirds of the windows. Short or ambiguous material returns `ambiguous_hum`. A sustained musical note can resemble hum. Check the selected frequency and listen before delivery.
+
+The `decision` receipt includes the resolved settings. For `podcast`, `gain_only` reports the measured source and predicted peak at the requested gain. A null `limiter_dbfs` means no limiter was needed. The true peak after export is measured separately. These are structured JSON requests. The calling agent chooses the kind and any creative boundaries.
+
+For trusted, authorized CLI exports, `riffpaw harness apply JOB.json|-` performs the same checks as plan followed by run and stops on plan warnings with `review_required` before writing. Explicit cut points may still clip words. Review `harness plan` first when boundaries need approval. There is no MCP apply tool.
+
 ## Lifecycle
 
 Run `riffpaw --version` to discover the executable and schema versions. `riffpaw schema` returns the [Draft 2020-12 schema](job.schema.json) under `schema`. Use `--brief` first, followed by optional `--ffmpeg` on the combined binary. Use UTF-8 arguments and one JSON document per invocation. The v1 CLI writes a JSON object on stdout. The [preview agent commands](harness.md) use the combined binary. Harness plan and run accept a leading `--brief`. Successful mcp-config prints a raw configuration object. The mcp server uses a persistent JSON-RPC stdio session. For ordinary CLI jobs use the following rule. Check both the exit status and `ok`. Diagnostics from dependencies may also appear on stderr.

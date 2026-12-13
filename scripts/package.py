@@ -113,6 +113,8 @@ def check_bundle(candidate):
         guide = json.loads(subprocess.check_output([combined, "guide"], cwd=root))
         if set(guide["jobs"]) != {"cut", "cut_with_srt", "hum", "loudness"}:
             raise SystemExit("Incomplete agent guide")
+        if {i["kind"] for i in guide["intents"]} != {"excerpt","montage","shorten","dehum","podcast"}:
+            raise SystemExit("Missing edit intents")
         demo = json.loads(subprocess.check_output([combined, "demo"], cwd=root))
         if demo["status"] != "verified" or demo["frames"] != 288000:
             raise SystemExit("Bundled harness demo failed")

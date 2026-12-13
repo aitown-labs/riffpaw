@@ -1,4 +1,5 @@
 //! Bounded-memory PCM WAV editing. A frame contains one sample per channel.
+mod hum;
 mod master;
 pub use master::{Compressor, EqBand, Master, Track};
 mod meter;

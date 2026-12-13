@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.0-preview.6
+
+- Use `harness apply` for a single authorized CLI call with planning, rendering and verification. Plan warnings require review.
+- Describe an excerpt, montage, duration goal, mains hum cleanup or podcast master with `intent`. CLI and MCP share the decision receipt. MCP export still requires approval.
+- Inspect gain-only projections before limiting. Detect a dominant 50 or 60 Hz tone on native WAV or supply its frequency explicitly.
+
 ## 1.1.0-preview.5
 
 - Start with `riffpaw guide` for four compact JSON recipes. Brief plans omit neutral gain and summarize original dynamics when automatic limiting is active.

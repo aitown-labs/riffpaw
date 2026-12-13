@@ -15,7 +15,7 @@ pub struct Cue {
     pub text: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transcript {
     pub cues: Option<Vec<Cue>>,

@@ -2,6 +2,7 @@ mod advice;
 mod delivery;
 mod goal;
 mod harness;
+mod intent;
 mod master;
 mod mcp;
 mod mcp_tools;
@@ -175,7 +176,13 @@ fn edit(arg: &str, mode: Mode, backend: Backend) -> Result<Value> {
     };
     let job: Job =
         serde_json::from_str(&raw).map_err(|e| Error::new("invalid_json", e.to_string()))?;
-    edit_job(job, &base, mode, backend, &mut Analysis::default())
+    edit_job(
+        job.expand()?,
+        &base,
+        mode,
+        backend,
+        &mut Analysis::default(),
+    )
 }
 
 // Scoped to a single job invocation. No files or prior sessions are cached.
@@ -342,6 +349,13 @@ fn edit_wav(
         report["fit"] = json!(fit);
     }
     let mut mix = job.master.clone();
+    if let (Some(intent::Intent::Dehum { hum_hz: None, .. }), Some(master)) =
+        (&job.intent, &mut mix)
+    {
+        master.hum_hz=Some(wav.detect_hum(cuts[0]).map_err(wav_error)?
+            .ok_or_else(||Error::new("ambiguous_hum","No clear stable mains tone. Check the source and specify intent.hum_hz as 50 or 60 if known.".into()))?);
+    }
+    job.decision(&mut report, mix.as_ref());
     let trim = if let Some(master) = &mut mix {
         master::plan(
             &mut wav,
@@ -497,6 +511,7 @@ fn edit_media(
     if job.speech_guard {
         result["speech_guard"] = speech_summary(&protected);
     }
+    job.decision(&mut result, None);
     review.report(job, &cuts, analysis.pauses.as_deref(), &mut result);
     if let Some(fit) = fit {
         result["fit"] = json!(fit);
@@ -589,6 +604,11 @@ fn execute(mut backend: Backend) -> Result<Value> {
         }
         [cmd, file] if cmd == "inspect" => inspect(Path::new(file), backend),
         [cmd] if cmd == "demo" && backend == Backend::Auto => harness::demo(),
+        [cmd, action, file]
+            if cmd == "harness" && action == "apply" && backend == Backend::Auto =>
+        {
+            harness::Task::load(file)?.apply()
+        }
         [cmd, action, file] if cmd == "harness" && action == "plan" && backend == Backend::Auto => {
             harness::Task::load(file)?.plan()
         }
@@ -609,16 +629,18 @@ fn execute(mut backend: Backend) -> Result<Value> {
         ),
         [cmd] if cmd == "guide" && backend == Backend::Auto => Ok(json!({
             "ok":true,"schema_version":1,
-            "cli":"riffpaw --brief plan JOB.json | render JOB.json | verify JOB.json (separate commands). Use - for stdin. JSON paths relative to job or cwd for stdin. New outputs only.",
-            "approval":"--brief harness plan JOB.json then --brief harness run JOB.json PLAN_ID",
-            "units":"[start,end) source ms. Choose one edit. WAV master may combine with cuts.",
+            "cli":"Authorized: riffpaw --brief harness apply JOB.json (plan/render/verify). Paths beside job or cwd for stdin (-). New outputs only.",
+            "approval":"harness plan JOB.json then harness run JOB.json PLAN_ID",
+            "units":"[start,end) source ms. Use one intent OR jobs below.",
+            "example":{"input":"in.wav","output":"show.wav","intent":{"kind":"podcast"}},
+            "intents":[{"kind":"dehum","range_ms":[0,3000],"hum_hz":60},{"kind":"excerpt","range_ms":[500,8000],"srt":"in.srt","subtitles":"out.srt"},{"kind":"montage","ranges_ms":[[0,3000],[5000,8000]]},{"kind":"podcast","target_lufs":-16,"ceiling_dbtp":-1.5},{"kind":"shorten","duration_ms":5000}],
             "jobs":{
               "cut":{"input":"in.mp4","output":"out.mp4","keep_ms":[[0,3000],[5000,8000]]},
               "cut_with_srt":{"input":"in.mp4","output":"out.mp4","transcript":{"srt":"in.srt","window_ms":[500,8000],"subtitles":"out.srt"}},
               "hum":{"input":"in.wav","output":"out.wav","keep_ms":[[0,3000]],"master":{"hum_hz":50}},
               "loudness":{"input":"in.wav","output":"out.wav","master":{"target_lufs":-18,"ceiling_dbtp":-2,"auto_limit":true}}
             },
-            "notes":"window_ms clips and rebases cues, keeps gaps. hum_hz 50 or 60. Omit auto_limit for gain-only preflight. On peak_conflict, enable auto_limit and re-plan if limiting is acceptable. Check warnings and loudness."
+            "notes":"Excerpt clips and rebases SRT. WAV dehum detects 50/60 if omitted. Podcast defaults shown, reports decision.gain_only preflight and limits only on conflict. Shorten guards speech."
         })),
         [cmd] if cmd == "schema" => Ok(
             json!({"ok":true,"schema":serde_json::from_str::<Value>(include_str!("../docs/job.schema.json")).expect("checked job schema")}),
@@ -644,6 +666,7 @@ fn execute(mut backend: Backend) -> Result<Value> {
                 commands.extend([
                     "guide",
                     "demo",
+                    "harness apply JOB.json|-",
                     "harness plan JOB.json|-",
                     "harness run JOB.json|- PLAN_ID",
                     "mcp --root DIR [--allow-render]",
@@ -658,7 +681,7 @@ fn execute(mut backend: Backend) -> Result<Value> {
             let mut help = json!({"ok":true,"name":"RiffPaw","version":env!("CARGO_PKG_VERSION"),"schema_version":1,"commands":commands,"flags":flags,
                "example":{"input":"in.wav","output":"out.wav","goal":{"duration_ms":15000,"lock_prefix_ms":0}}});
             if backend == Backend::Auto {
-                help["start_here"] = json!("Run riffpaw guide for compact JSON recipes for cuts, SRT windows, hum and loudness. Use --brief before commands.");
+                help["start_here"] = json!("Run riffpaw guide. For authorized edits use riffpaw --brief harness apply JOB.json to plan, render and verify in one call.");
             }
             Ok(help)
         }
@@ -724,6 +747,7 @@ fn compact(mut value: Value) -> Value {
                         | "fit"
                         | "clipped_samples"
                         | "plan_id"
+                        | "decision"
                         | "steps"
                         | "verified"
                 )

@@ -632,3 +632,101 @@ fn notch_rejects_mains_on_both_channels_and_preserves_the_other_tone() {
         }
     }
 }
+
+#[test]
+fn hum_detection_uses_selected_range_and_preserves_opposite_channels() {
+    let tmp = tempdir().unwrap();
+    let d = tmp.path();
+    let tone =
+        |i: i32, hz: f64| (4000. * (i as f64 * std::f64::consts::TAU * hz / 48000.).sin()) as i32;
+    write_wave(
+        d,
+        48000,
+        2,
+        16,
+        (0..192000).flat_map(|i| {
+            let x = tone(i, if i < 96000 { 50. } else { 60. });
+            [x, -x]
+        }),
+    );
+    for (range, hz) in [([0, 2000], 50), ([2000, 4000], 60)] {
+        job(d, json!({"intent":{"kind":"dehum","range_ms":range}}));
+        let p = audio(d, "plan", "job.json", true);
+        assert_eq!(p["decision"]["hum_hz"], hz);
+        assert_eq!(p["decision"]["detected"], true);
+    }
+    job(d, json!({"intent":{"kind":"dehum"}}));
+    for mode in 0..3 {
+        if mode > 0 {
+            write_wave(
+                d,
+                48000,
+                1,
+                16,
+                (0..96000).map(|i| {
+                    if mode == 1 {
+                        0
+                    } else {
+                        tone(i, 50.) + tone(i, 60.)
+                    }
+                }),
+            );
+        }
+        assert_eq!(
+            audio(d, "render", "job.json", false)["error"]["code"],
+            "ambiguous_hum"
+        );
+        assert!(!d.join("out.wav").exists());
+    }
+    job(d, json!({"intent":{"kind":"dehum","range_ms":[0,800]}}));
+    assert_eq!(
+        audio(d, "plan", "job.json", false)["error"]["code"],
+        "ambiguous_hum"
+    );
+    job(
+        d,
+        json!({"intent":{"kind":"dehum","range_ms":[0,800],"hum_hz":60}}),
+    );
+    let r = audio(d, "render", "job.json", true);
+    assert_eq!(r["decision"]["detected"], false);
+    assert_eq!(
+        r["decision"],
+        audio(d, "verify", "job.json", true)["decision"]
+    );
+}
+
+#[test]
+fn podcast_preflight_keeps_original_peak_and_limits_only_when_needed() {
+    for spike in [false, true] {
+        let tmp = tempdir().unwrap();
+        let d = tmp.path();
+        write_wave(
+            d,
+            48000,
+            1,
+            16,
+            (0..48000).map(|i| {
+                if spike && i == 24000 {
+                    32000
+                } else {
+                    (1200. * (i as f64 * 0.1).sin()) as i32
+                }
+            }),
+        );
+        job(d, json!({"intent":{"kind":"podcast"}}));
+        let p = audio(d, "plan", "job.json", true);
+        let decision = &p["decision"];
+        assert_eq!(decision["target_lufs"], -16.);
+        assert_eq!(decision["ceiling_dbtp"], -1.5);
+        assert_eq!(decision["gain_only"]["peak_conflict"], spike);
+        assert_eq!(
+            decision["gain_only"]["predicted_dbtp"].as_f64().unwrap() > -1.5,
+            spike
+        );
+        assert_eq!(decision["limiter_dbfs"].is_number(), spike);
+        let r = audio(d, "render", "job.json", true);
+        assert_eq!(r["decision"], *decision);
+        assert_eq!(audio(d, "verify", "job.json", true)["decision"], *decision);
+        assert!(r["master"]["after"]["true_peak_dbtp"].as_f64().unwrap() <= -1.5);
+    }
+}

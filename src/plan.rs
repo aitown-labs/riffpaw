@@ -15,6 +15,7 @@ pub struct Job {
     pub schema_version: u32,
     pub transcript: Option<Transcript>,
     pub input: String,
+    pub intent: Option<crate::intent::Intent>,
     pub output: String,
     pub goal: Option<Goal>,
     #[serde(default)]

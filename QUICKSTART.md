@@ -2,25 +2,32 @@
 
 ## 给 AI 的最短路径
 
-安装后运行 `./bin/riffpaw guide`，Windows 使用 `.\bin\riffpaw.exe guide`，直接获得四个 JSON 示例。短回执用 `--brief`，放在命令前。把以下任务保存为 `clip.json`，执行 `./bin/riffpaw --brief render clip.json` 即可同时生成视频和字幕。
+安装后执行 `./bin/riffpaw guide` 查看任务模板，Windows 使用 `.\bin\riffpaw.exe guide`。已获导出授权时，把下面的内容保存成 `job.json`，执行 `./bin/riffpaw --brief harness apply job.json`。一次调用完成试算、导出和复核。路径相对任务文件，也可用 `-` 从标准输入读取，此时路径相对当前目录。输出必须使用新文件名。
 
 ```json
-{"input":"take.mp4","output":"clip.mp4","transcript":{"srt":"take.srt","window_ms":[1500,9500],"subtitles":"clip.srt"}}
+{"input":"voice.wav","output":"show.wav","intent":{"kind":"podcast"}}
 ```
 
-时间单位为毫秒，保留起点，排除终点。字幕在边界处截短，句间间隔保留。剪点可能切到人声，先用 `--brief plan clip.json` 检查 `clipped` 中的原字幕编号。受保护的字幕必须完整保留。
+这条任务会先测量原声，试算仅加增益的结果并保存在 `decision.gain_only`。默认目标为 −16 LUFS、真峰上限 −1.5 dBTP。超峰时才尝试限幅，找不到合适参数就报错。导出后仍建议试听。把 `intent` 换成下面的内容可处理其他任务，记得同步修改输入输出文件名。
 
-原生 WAV 的稳定工频嗡声可以用 `"master":{"hum_hz":50}`，按实际频率选择 50 或 60。设置 `"master":{"target_lufs":-18,"ceiling_dbtp":-2,"auto_limit":true}` 时，只有恒定增益导致峰值超限才会试算并选择限幅参数。它可能改变听感，导出前建议预演。
+| 任务 | intent |
+|---|---|
+| 原生 WAV 去稳定工频嗡声 | `{"kind":"dehum","range_ms":[5000,35000]}` |
+| 连续剪辑并重排字幕 | `{"kind":"excerpt","range_ms":[1500,9500],"srt":"take.srt","subtitles":"clip.srt"}` |
+| 按时间顺序拼接 | `{"kind":"montage","ranges_ms":[[0,3000],[5000,8000]]}` |
+| 保留检测到的人声，尝试缩短至指定时长 | `{"kind":"shorten","duration_ms":30000}` |
+
+时间单位为毫秒，含起点、不含终点。已知工频时可填 `hum_hz` 为 50 或 60。自动检测需要至少 1 秒，无法判断时停止。连续剪辑会裁短边界字幕并保留间隔，可能切到人声。需先确认时用 `harness plan job.json` 查看剪点、`clipped` 和警告，再用 `harness run job.json PLAN_ID` 执行。`apply` 遇到计划警告会在写入前停止。MCP 仍需单独批准导出。每份任务使用一个结构化意图或原有编辑字段。
 
 ## 快速安装
 
-有 Python 3.9 或更新版本时，可以[下载 install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.5/install.py)，核对来源并查看脚本。在下载目录运行 `python3 -I install.py`，Windows 用 `py -3 -I install.py`。脚本自动选择平台，核对 ZIP 的 SHA-256，试剪并生成只读 MCP 配置。预览版未做发行者签名或 macOS 公证。请遵守设备的信任策略。
+有 Python 3.9 或更新版本时，可以[下载 install.py](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.6/install.py)，核对来源并查看脚本。在下载目录运行 `python3 -I install.py`，Windows 用 `py -3 -I install.py`。脚本自动选择平台，核对 ZIP 的 SHA-256，试剪并生成只读 MCP 配置。预览版未做发行者签名或 macOS 公证。请遵守设备的信任策略。
 
-打开新建的 RiffPaw-1.1.0-preview.5 文件夹。把 mcp-config.json 里的 riffpaw 条目合并到客户端的 mcpServers，保留原有设置并重新连接。安装目录的 `docs` 里有完整指南，`examples` 里有示例任务。media 里已有试剪素材，可以直接试「读取 riff.srt，预演删除相邻重复句」。脚本不会修改客户端或系统设置。换位置后需要重新生成配置。
+打开新建的 RiffPaw-1.1.0-preview.6 文件夹。把 mcp-config.json 里的 riffpaw 条目合并到客户端的 mcpServers，保留原有设置并重新连接。安装目录的 `docs` 里有完整指南，`examples` 里有示例任务。media 里已有试剪素材，可以直接试「读取 riff.srt，预演删除相邻重复句」。脚本不会修改客户端或系统设置。换位置后需要重新生成配置。
 
 ## 手动解压
 
-[下载对应平台的 ZIP 和校验文件](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.5)，按[说明](docs/harness.md)核对 SHA-256 后解压。预览版未做发行者签名或 macOS 公证。
+[下载对应平台的 ZIP 和校验文件](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.6)，按[说明](docs/harness.md)核对 SHA-256 后解压。预览版未做发行者签名或 macOS 公证。
 
 先在解压目录运行 `./bin/riffpaw demo`，Windows PowerShell 用 `.\bin\riffpaw.exe demo`。看到 `verified` 和 `output_ms` 为 6000 就说明试剪通过。示例用完会清理临时文件。
 

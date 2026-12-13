@@ -48,6 +48,137 @@
     "trim_edges": {
       "type": "boolean",
       "description": "Trim eligible leading and trailing silence after transcript edits, before fitting a goal."
+    },
+    "intent": {
+      "type": "object",
+      "description": "Choose one intent instead of other edits. WAV podcast targets -16 LUFS and -1.5 dBTP with automatic limiting. WAV dehum detects 50/60 Hz unless hum_hz is set, optional range_ms. Excerpt requires range_ms, optionally both srt and subtitles. Montage needs ranges_ms. Shorten needs duration_ms and guards speech.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "podcast",
+            "dehum",
+            "excerpt",
+            "montage",
+            "shorten"
+          ]
+        },
+        "range_ms": {
+          "$ref": "#/$defs/range"
+        },
+        "ranges_ms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/range"
+          }
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "hum_hz": {
+          "type": "integer",
+          "enum": [
+            50,
+            60
+          ],
+          "description": "Narrow notch at 50 or 60 Hz."
+        },
+        "target_lufs": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": -5
+        },
+        "ceiling_dbtp": {
+          "type": "number",
+          "minimum": -12,
+          "maximum": 0
+        },
+        "srt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subtitles": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\.srt$"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "podcast"
+            },
+            "target_lufs": true,
+            "ceiling_dbtp": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "dehum"
+            },
+            "range_ms": true,
+            "hum_hz": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "excerpt"
+            },
+            "range_ms": true,
+            "srt": true,
+            "subtitles": true
+          },
+          "additionalProperties": false,
+          "required": [
+            "range_ms"
+          ],
+          "dependentRequired": {
+            "srt": [
+              "subtitles"
+            ],
+            "subtitles": [
+              "srt"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "montage"
+            },
+            "ranges_ms": true
+          },
+          "additionalProperties": false,
+          "required": [
+            "ranges_ms"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "shorten"
+            },
+            "duration_ms": true
+          },
+          "additionalProperties": false,
+          "required": [
+            "duration_ms"
+          ]
+        }
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -272,6 +403,52 @@
                   }
                 }
               ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "intent"
+        ]
+      },
+      "then": {
+        "properties": {
+          "keep_ms": false,
+          "transcript": false,
+          "master": false,
+          "goal": false,
+          "shorten_pauses": false,
+          "gain_db": {
+            "const": 0
+          },
+          "trim_edges": {
+            "const": false
+          },
+          "speech_guard": {
+            "const": false
+          }
+        },
+        "if": {
+          "properties": {
+            "intent": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "podcast",
+                    "dehum"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "output": {
+              "pattern": "\\.wav$"
             }
           }
         }

@@ -424,3 +424,116 @@ fn compact_guide_and_srt_window_match_mcp_and_cli() {
         .unwrap()
         .contains("00:00:03,500 --> 00:00:04,000"));
 }
+
+#[test]
+fn authorized_apply_verifies_without_overwriting_or_mixing_edits() {
+    let (tmp, _) = fixture();
+    let d = tmp.path();
+    let mut spec = json!({"input":"riff.wav","output":"part.wav","intent":{"kind":"montage","ranges_ms":[[0,1000],[3000,5000]]}});
+    let save = |s: &Value| fs::write(d.join("job.json"), s.to_string()).unwrap();
+    let args = ["--brief", "harness", "apply", "job.json"];
+    for bad in [
+        json!({"gain_db":1}),
+        json!({"goal":{"duration_ms":1000}}),
+        json!({"master":{}}),
+        json!({"intent":{"kind":"excerpt","srt":"riff.srt","range_ms":[0,4000]}}),
+        json!({"intent":{"kind":"podcast","hum_hz":50}}),
+        json!({"intent":{"kind":"unknown"}}),
+    ] {
+        let mut invalid = spec.clone();
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .extend(bad.as_object().unwrap().clone());
+        save(&invalid);
+        cli(d, &args, false);
+        assert!(!d.join("part.wav").exists());
+    }
+    save(&spec);
+    let p = cli(d, &["harness", "plan", "job.json"], true);
+    assert!(!d.join("part.wav").exists());
+    let r = cli(d, &args, true);
+    assert_eq!(r["steps"], json!(["plan", "render", "verify"]));
+    assert_eq!(r["status"], "verified");
+    assert_eq!(r["duration_ms"], 3000);
+    assert_eq!(r["decision"], spec["intent"]);
+    assert_eq!(p["plan_id"], r["plan_id"]);
+    let original = fs::read(d.join("part.wav")).unwrap();
+    assert_eq!(cli(d, &args, false)["error"]["code"], "output_exists");
+    assert_eq!(original, fs::read(d.join("part.wav")).unwrap());
+    spec["output"] = json!("other.wav");
+    spec["intent"] = json!({"kind":"shorten","duration_ms":8000});
+    save(&spec);
+    let p = cli(d, &["harness", "plan", "job.json"], true);
+    assert_eq!(p["decision"]["speech_guard"], true);
+    assert!(p["speech_guard"]["protected_ms"].is_number());
+}
+
+#[test]
+fn intent_captions_are_scoped_and_bound_to_the_mcp_plan() {
+    let (tmp, _) = fixture();
+    let d = tmp.path();
+    let mut c = Client::connect(d, true);
+    let spec = json!({"input":"riff.wav","output":"out.wav","intent":{"kind":"excerpt","srt":"riff.srt","subtitles":"out.srt","range_ms":[2500,6500]}});
+    for field in ["srt", "subtitles"] {
+        let mut bad = spec.clone();
+        bad["intent"][field] = json!("../outside.srt");
+        for tool in ["riffpaw_plan", "riffpaw_verify"] {
+            assert_eq!(
+                c.call(tool, bad.clone())["error"]["code"],
+                "outside_workspace"
+            );
+        }
+    }
+    let p = c.call("riffpaw_plan", spec.clone());
+    assert_eq!(p["transcript"]["clipped"], json!([2, 4]));
+    assert!(!d.join("out.wav").exists());
+    let path = d.join("riff.srt");
+    fs::write(&path, format!("{}\n", fs::read_to_string(&path).unwrap())).unwrap();
+    assert_eq!(
+        c.call("riffpaw_run", json!({"plan_id":p["plan_id"]}))["error"]["code"],
+        "stale_plan"
+    );
+    assert!(!d.join("out.srt").exists());
+    let p = c.call("riffpaw_plan", spec);
+    let r = c.call("riffpaw_run", json!({"brief":true,"plan_id":p["plan_id"]}));
+    assert_eq!(r["duration_ms"], 4000);
+    assert_eq!(r["decision"], p["decision"]);
+}
+
+#[test]
+fn apply_stops_on_pause_warning_and_allows_explicit_review() {
+    let (tmp, _) = fixture();
+    let d = tmp.path();
+    let mut wav = hound::WavWriter::create(
+        d.join("pause.wav"),
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: 48000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .unwrap();
+    for i in 0..144000 {
+        wav.write_sample(if i < 72000 {
+            0i16
+        } else {
+            ((i as f64 * 0.1).sin() * 4000.) as i16
+        })
+        .unwrap();
+    }
+    wav.finalize().unwrap();
+    fs::write(d.join("job.json"),json!({"input":"pause.wav","output":"out.wav","intent":{"kind":"shorten","duration_ms":2900}}).to_string()).unwrap();
+    let e = cli(d, &["harness", "apply", "job.json"], false);
+    assert_eq!(e["error"]["code"], "review_required");
+    assert!(!d.join("out.wav").exists());
+    let p = cli(d, &["harness", "plan", "job.json"], true);
+    assert_eq!(p["warnings"][0]["code"], "leading_pause");
+    let r = cli(
+        d,
+        &["harness", "run", "job.json", p["plan_id"].as_str().unwrap()],
+        true,
+    );
+    assert_eq!(r["status"], "verified");
+}

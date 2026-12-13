@@ -31,8 +31,9 @@ impl Task {
     }
 
     pub fn job(&self) -> Result<Job> {
-        serde_json::from_value(self.data.clone())
-            .map_err(|e| Error::new("invalid_json", e.to_string()))
+        serde_json::from_value::<Job>(self.data.clone())
+            .map_err(|e| Error::new("invalid_json", e.to_string()))?
+            .expand()
     }
 
     // Hash the entire input set, including optional subtitles and mix tracks.
@@ -75,9 +76,27 @@ impl Task {
     }
 
     pub fn run(&self, id: &str) -> Result<Value> {
+        self.execute(Some(id))
+    }
+
+    pub fn apply(&self) -> Result<Value> {
+        self.execute(None)
+    }
+
+    fn execute(&self, expected: Option<&str>) -> Result<Value> {
         let mut analysis = Analysis::default();
         let plan = self.plan_with(&mut analysis)?;
-        if plan["plan_id"].as_str() != Some(id) {
+        let id = plan["plan_id"].as_str().expect("plan_with sets plan_id");
+        if expected.is_none() && plan["warnings"].as_array().is_some_and(|v| !v.is_empty()) {
+            return Err(Error {
+                code: "review_required",
+                message:
+                    "No export. Review warnings with harness plan before approving harness run."
+                        .into(),
+                details: Some(plan),
+            });
+        }
+        if expected.is_some_and(|want| want != id) {
             return fail(
                 "stale_plan",
                 "Run plan again and review the changed job or sources",
@@ -104,11 +123,17 @@ impl Task {
             );
             e
         })?;
-        for field in ["keep_ms", "expected_ms", "transcript", "backend"] {
+        for field in [
+            "keep_ms",
+            "expected_ms",
+            "transcript",
+            "backend",
+            "decision",
+        ] {
             if rendered[field] != plan[field] || verified[field] != plan[field] {
                 return fail(
                     "plan_changed",
-                    "Outputs exist. Timing changed during execution. Inspect them before use",
+                    "Outputs exist. Plan changed during execution. Inspect them before use",
                 );
             }
         }
