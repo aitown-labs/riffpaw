@@ -1,5 +1,8 @@
 name: CLI regression
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -24,6 +27,49 @@ jobs:
           sh examples/demo.sh
           target/release/riffpaw render examples/dialogue.json
           target/release/riffpaw verify examples/dialogue.json
+          python3 scripts/package.py
+      - name: Retain the verified linux-x64 bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/portable-cli' && github.repository == 'aitown-labs/riffpaw'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: riffpaw-linux-x64
+          path: |
+            output/riffpaw-*.zip
+            output/riffpaw-*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      CARGO_HOME: ${{ github.workspace }}/.tools/cargo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Apple Silicon and offline WAV tools
+        run: |
+          test "$(uname -m)" = arm64
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          cargo fetch --locked
+          cargo fmt --all --check
+          cargo clippy --workspace --locked --offline --all-targets -- -D warnings
+          cargo test --workspace --locked --offline --lib
+          cargo test --locked --offline --test audio --test transcript --test harness
+          python3 scripts/package.py
+      - name: Retain the verified macos-arm64 bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/portable-cli' && github.repository == 'aitown-labs/riffpaw'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: riffpaw-macos-arm64
+          path: |
+            output/riffpaw-*.zip
+            output/riffpaw-*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
   windows:
     runs-on: windows-2025
     timeout-minutes: 25
@@ -49,3 +95,14 @@ jobs:
       - name: Build and check the extracted Windows bundle
         shell: pwsh
         run: python scripts/package.py
+      - name: Retain the verified windows-x64 bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/portable-cli' && github.repository == 'aitown-labs/riffpaw'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: riffpaw-windows-x64
+          path: |
+            output/riffpaw-*.zip
+            output/riffpaw-*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

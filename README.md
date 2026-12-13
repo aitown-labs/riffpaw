@@ -2,11 +2,22 @@
 
 ![RiffPaw — Audio and video editing for AI agents](docs/assets/banner.png)
 
-**1.0.0** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0-preview.1** · [中文快速上手](QUICKSTART.md) · [JSON contract](docs/contract.md) · [Version history](CHANGELOG.md) · [MIT](LICENSE)
 
 A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budget and it finds cuts in quiet passages or reports how close it can get. Describe the edit in JSON. The CLI probes the source, resolves cuts, renders locally and checks the output before publishing the file. Speech detection runs locally with a bundled detector. No separate model download or cloud account is required.
 
 [Watch the 23-second edit](docs/assets/demo.mp4) · [Original riff](docs/assets/riff.wav) · [Edited riff](docs/assets/after.wav) · [Homepage source](docs/index.html)
+
+## Try it without a build
+
+[Download a ZIP](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.1) for Apple Silicon macOS, Linux x64 or Windows x64. [Check the digest](docs/harness.md), extract the archive and open a terminal in the extracted folder.
+
+| macOS and Linux | Windows PowerShell |
+|---|---|
+| `./bin/riffpaw demo` | `.\bin\riffpaw.exe demo` |
+| `./bin/riffpaw mcp-config --root ./trial` | `.\bin\riffpaw.exe mcp-config --root .\trial` |
+
+The demo verifies an eight-to-six-second edit without touching your own recordings. For MCP, create a dedicated trial folder first. The generated configuration enables inspection and planning by default. [Walk through a real export with the CLI or MCP](docs/harness.md). Video requires external FFmpeg and ffprobe.
 
 ## Hear a transcript edit
 
@@ -284,7 +295,7 @@ RIFFPAW_TOKENIZER_DIR="$tools_dir/node_modules" node benchmarks/replies.cjs
 
 ## Distribution
 
-The original 1.0 build targets Apple Silicon macOS. Ubuntu also runs the regression suite. Windows builds are experimental.
+Preview packages include both CLI binaries. The combined riffpaw executable also serves MCP. Windows support is experimental.
 
 Set `CARGO_HOME` to the checkout’s `.tools/cargo` and run `cargo fetch --locked` once. Then run `sh scripts/check.sh` on macOS or Linux, or `pwsh -File scripts/check.ps1` on Windows. Use `python3 scripts/package.py` in a clean checkout to build an offline ZIP with both CLIs, dependency notices, examples and a SHA-256 checksum. The script unpacks a candidate ZIP, runs both executables, renders and verifies the bundled WAV example, then writes the archive. It refuses to replace a previous package. With Python and jsonschema installed, `python3 scripts/check-schema.py` checks the schema and examples. See [engineering acceptance](docs/acceptance.md) for the release scope.
 

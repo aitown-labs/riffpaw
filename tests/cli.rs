@@ -605,6 +605,23 @@ fn transcript_mp4_retimes_sidecar_and_verifies_audio_and_video() {
         .as_array()
         .unwrap()
         .contains(&json!("decode")));
+    let mut second = job.clone();
+    second["output"] = json!("planned.mp4");
+    second["transcript"]["subtitles"] = json!("planned.srt");
+    let plan = invoke(d, &["harness", "plan", "-"], second.clone(), true);
+    let run = invoke(
+        d,
+        &["harness", "run", "-", plan["plan_id"].as_str().unwrap()],
+        second,
+        true,
+    );
+    assert_eq!(run["status"], "verified");
+    assert_eq!(run["actual"]["video_ms"], 2000);
+    assert_eq!(run["actual"]["audio_ms"], 2000);
+    assert_eq!(
+        fs::read(d.join("planned.srt")).unwrap(),
+        fs::read(d.join("out.srt")).unwrap()
+    );
     fs::copy(d.join("talk.mp4"), d.join("out.mp4")).unwrap();
     let mismatch = invoke(d, &["verify", "-"], job, false);
     assert_eq!(mismatch["error"]["code"], "verification_failed");

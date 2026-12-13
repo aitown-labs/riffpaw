@@ -1,6 +1,8 @@
 mod delivery;
 mod goal;
+mod harness;
 mod master;
+mod mcp;
 mod media;
 mod plan;
 mod preview;
@@ -169,13 +171,17 @@ fn edit(arg: &str, mode: Mode, backend: Backend) -> Result<Value> {
             path.parent().unwrap_or(Path::new(".")).to_owned(),
         )
     };
-    let mut job: Job =
+    let job: Job =
         serde_json::from_str(&raw).map_err(|e| Error::new("invalid_json", e.to_string()))?;
+    edit_job(job, &base, mode, backend)
+}
+
+fn edit_job(mut job: Job, base: &Path, mode: Mode, backend: Backend) -> Result<Value> {
     if job.schema_version != 1 {
         return fail("unsupported_schema", "Use schema_version 1");
     }
     if let Some(t) = &mut job.transcript {
-        t.load(&base, mode == Mode::Verify)?;
+        t.load(base, mode == Mode::Verify)?;
     }
     if job.speech_guard
         && (job.keep_ms.is_some() || (job.goal.is_none() && job.shorten_pauses.is_none()))
@@ -228,7 +234,7 @@ fn edit(arg: &str, mode: Mode, backend: Backend) -> Result<Value> {
         if job.gain_db != 0. {
             return fail("conflicting_gain", "Omit gain_db when using master");
         }
-        master::resolve_paths(master, &base)?;
+        master::resolve_paths(master, base)?;
     }
     if let Some(wav) = open_wav(&path, backend)? {
         if video {
@@ -475,6 +481,14 @@ fn edit_media(
     Ok(result)
 }
 
+fn inspect(file: &Path, backend: Backend) -> Result<Value> {
+    let path = source(file)?;
+    if let Some(wav) = open_wav(&path, backend)? {
+        return Ok(json!({"ok":true,"backend":"rust","media":wav_info(&wav)}));
+    }
+    Ok(json!({"ok":true,"backend":"ffmpeg","media":media::inspect(&path)?}))
+}
+
 fn execute(mut backend: Backend) -> Result<Value> {
     let args: Vec<_> = env::args_os()
         .skip(1)
@@ -505,12 +519,20 @@ fn execute(mut backend: Backend) -> Result<Value> {
         [cmd, file] if cmd == "analyze" && backend != Backend::Ffmpeg => {
             analyze(&source(Path::new(file))?)
         }
-        [cmd, file] if cmd == "inspect" => {
-            let path = source(Path::new(file))?;
-            if let Some(wav) = open_wav(&path, backend)? {
-                return Ok(json!({"ok":true,"backend":"rust","media":wav_info(&wav)}));
-            }
-            Ok(json!({"ok":true,"backend":"ffmpeg","media":media::inspect(&path)?}))
+        [cmd, file] if cmd == "inspect" => inspect(Path::new(file), backend),
+        [cmd] if cmd == "demo" && backend == Backend::Auto => harness::demo(),
+        [cmd, action, file]
+            if cmd == "harness" && action == "plan" && backend == Backend::Auto && !brief =>
+        {
+            harness::Task::load(file)?.plan()
+        }
+        [cmd, action, file, id]
+            if cmd == "harness" && action == "run" && backend == Backend::Auto && !brief =>
+        {
+            harness::Task::load(file)?.run(id)
+        }
+        [cmd, rest @ ..] if cmd == "mcp-config" && backend == Backend::Auto && !brief => {
+            mcp::config(rest)
         }
         [cmd, file] if cmd == "plan" => edit(file, Mode::Plan, backend),
         [cmd, file] if cmd == "render" => edit(file, Mode::Render, backend),
@@ -538,6 +560,15 @@ fn execute(mut backend: Backend) -> Result<Value> {
             }
             if backend != Backend::Native {
                 commands.extend([preview::USAGE, preview::SCENES]);
+            }
+            if backend == Backend::Auto {
+                commands.extend([
+                    "demo",
+                    "harness plan JOB.json|-",
+                    "harness run JOB.json|- PLAN_ID",
+                    "mcp --root DIR [--allow-render]",
+                    "mcp-config --root DIR [--allow-render]",
+                ]);
             }
             let flags = if backend == Backend::Auto {
                 vec!["--brief", "--ffmpeg"]
@@ -593,6 +624,11 @@ fn execute(mut backend: Backend) -> Result<Value> {
     Ok(value)
 }
 pub fn run(backend: Backend) -> ExitCode {
+    if backend == Backend::Auto
+        && env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("mcp"))
+    {
+        return mcp::serve();
+    }
     match execute(backend) {
         Ok(value) => {
             println!("{value}");

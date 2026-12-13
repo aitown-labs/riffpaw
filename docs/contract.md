@@ -2,7 +2,7 @@
 
 ## Lifecycle
 
-Run `riffpaw --version` to discover the executable and schema versions. `riffpaw schema` returns the [Draft 2020-12 schema](job.schema.json) under `schema`. Use `--brief` first, followed by optional `--ffmpeg` on the combined binary. Use UTF-8 arguments and one JSON document per invocation. Every command writes a JSON object on stdout. Check both the exit status and `ok`. Diagnostics from dependencies may also appear on stderr.
+Run `riffpaw --version` to discover the executable and schema versions. `riffpaw schema` returns the [Draft 2020-12 schema](job.schema.json) under `schema`. Use `--brief` first, followed by optional `--ffmpeg` on the combined binary. Use UTF-8 arguments and one JSON document per invocation. The v1 CLI writes a JSON object on stdout. The [preview agent commands](harness.md) use the combined binary without global flags. Successful mcp-config prints a raw configuration object. The mcp server uses a persistent JSON-RPC stdio session. For ordinary CLI jobs use the following rule. Check both the exit status and `ok`. Diagnostics from dependencies may also appear on stderr.
 
 | Operation | Inputs | Observable outcome |
 |---|---|---|

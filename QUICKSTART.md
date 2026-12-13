@@ -1,4 +1,14 @@
-# RiffPaw 1.0 快速上手
+# RiffPaw 1.1 预览版快速上手
+
+[下载对应平台的 ZIP 和校验文件](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.1)，按[说明](docs/harness.md)核对 SHA-256 后解压。预览版未做发行者签名或 macOS 公证。
+
+先在解压目录运行 `./bin/riffpaw demo`，Windows PowerShell 用 `.\bin\riffpaw.exe demo`。看到 `verified` 和 `output_ms` 为 6000 就说明试剪通过。示例用完会清理临时文件。
+
+要接入 AI，在解压目录新建 trial 文件夹，把 docs/assets 中的 riff.wav、riff.srt 和 edit.json 复制进去。运行 `./bin/riffpaw mcp-config --root ./trial`，Windows 用 `.\bin\riffpaw.exe mcp-config --root .\trial`。把输出中的 riffpaw 条目合并到客户端的 mcpServers，保留原有配置，重启客户端。
+
+试着对 AI 说「读取 riff.srt，预演删除 riff.wav 里相邻的重复句，告诉我会删哪句、字幕怎么变，等我确认再导出。」默认只读。若要导出，在生成配置的命令末尾加 `--allow-render`，更新配置并重连，重新预演。请在客户端开启导出确认。只使用可信的独立素材目录，处理期间不要修改素材。
+
+## 查看接口
 
 解压后在包目录运行。命令不会安装系统服务。原生 WAV 编辑使用内置的 Rust 引擎。处理 MP4 前请让当前终端能找到 FFmpeg 和 ffprobe。
 

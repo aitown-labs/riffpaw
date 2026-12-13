@@ -1,5 +1,12 @@
 # Changes
 
+## 1.1.0-preview.1
+
+- Try an embedded WAV edit with `riffpaw demo` on macOS arm64, Linux x64 and Windows x64.
+- Use `harness plan` and `harness run` to review edits, detect changed inputs and verify exports.
+- Connect a local stdio MCP client with `mcp-config`. Export tools require explicit opt-in.
+- Exercise the extracted ZIP on each platform. Include SHA-256 checksums and dependency notices.
+
 ## 1.0.0
 
 - Establish the v1 CLI job and response contract for local editing. Both executables expose a version and JSON Schema.

@@ -108,6 +108,10 @@ def check_bundle(candidate):
                 reply = json.loads(subprocess.check_output([tool, "--version"], cwd=root))
                 if (reply["name"], reply["version"]) != (program, version):
                     raise SystemExit("Unexpected executable in archive")
+        combined = root / "bin" / ("riffpaw" + EXE)
+        demo = json.loads(subprocess.check_output([combined, "demo"], cwd=root))
+        if demo["status"] != "verified" or demo["frames"] != 288000:
+            raise SystemExit("Bundled harness demo failed")
         job = root / "docs/assets/edit.json"
         audio = root / "bin" / ("riffpaw-audio" + EXE)
         for action, status in (("plan", "planned"), ("render", "rendered"), ("verify", "verified")):
