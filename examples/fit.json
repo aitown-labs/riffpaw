@@ -1,0 +1,8 @@
+{
+  "input": "../output/demo.mp4",
+  "output": "../output/slot.mp4",
+  "goal": {
+    "duration_ms": 3000,
+    "lock_prefix_ms": 800
+  }
+}

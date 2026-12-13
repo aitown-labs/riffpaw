@@ -1,0 +1,69 @@
+# RiffPaw CLI contract v1
+
+## Lifecycle
+
+Run `riffpaw --version` to discover the executable and schema versions. `riffpaw schema` returns the [Draft 2020-12 schema](job.schema.json) under `schema`. Use `--brief` first, followed by optional `--ffmpeg` on the combined binary. Use UTF-8 arguments and one JSON document per invocation. Every command writes a JSON object on stdout. Check both the exit status and `ok`. Diagnostics from dependencies may also appear on stderr.
+
+| Operation | Inputs | Observable outcome |
+|---|---|---|
+| `cues` | Path to a UTF-8 SRT | Validated, ordered `cues` with one-based positions |
+| `plan` | Job file or `-` for stdin | Source ranges, expected output duration, optional fit bounds, mapped text and mix decisions. No media or SRT writes |
+| `render` | Same job | Recomputes the plan, renders to temporary files, checks output and publishes to new paths |
+| `verify` | Original job, source material and existing exports | Recomputes the plan, reads the result, checks media and requested sidecar. No output writes |
+
+A successful job returns `status` equal to `planned`, `rendered` or `verified`. Full receipts include `backend`, `output`, `keep_ms`, `expected_ms` and `tolerance_ms`. Completed renders and checks add `actual` and `verified`. Brief mode omits the cue list on completed jobs. Clients should accept new response fields. Breaking changes to documented job fields, statuses or units require a new schema major. The Rust crates are internal implementation details.
+
+## Text decisions
+
+Supply timed words, sentences or caption lines from a transcriber or an editor. RiffPaw runs without a transcription service. For example, an agent can decide to drop a false start, remove a repeated phrase and pin the final line.
+
+```json
+{
+  "schema_version": 1,
+  "input": "take.wav",
+  "output": "edited.wav",
+  "transcript": {
+    "cues": [
+      {"range_ms": [0, 450], "text": "So"},
+      {"range_ms": [500, 1400], "text": "Let's begin."},
+      {"range_ms": [1450, 2300], "text": "Let's begin."},
+      {"range_ms": [2600, 3500], "text": "Welcome!"}
+    ],
+    "drop": [1],
+    "dedupe_adjacent": true,
+    "protect": [4],
+    "subtitles": "edited.srt"
+  }
+}
+```
+
+Use `"srt":"original.srt"` in place of `cues` to import external captions. Numbered SRT blocks accept LF or CRLF and an optional UTF-8 BOM. Separate cues by a blank line. Use HH:MM:SS,mmm timestamps, ordered half-open intervals, no overlap and at most 20,000 cues. Each cue needs 1–4096 bytes of text without blank lines, timing arrows or control characters except tabs and line breaks. Cue end times must be within the source and below 100 hours.
+
+1. Refer to cues by **one-based position in source order**. Printed SRT identifiers can be nonconsecutive. Choose `drop` to remove only those time ranges, preserving surrounding gaps. Choose `keep_only` to extract just the listed intervals in source order, excluding gaps. Lists must contain unique, valid positions.
+2. `protect` rejects explicit conflicts. If `dedupe_adjacent` is enabled, later adjacent exact repeats after whitespace trimming are removed unless protected. Matching is case sensitive. An explicitly discarded cue breaks a run. All retained cue ranges are protected from automatic pause edits.
+3. Use `goal.duration_ms` and optional `shorten_pauses` with a transcript to fit the remaining material. A locked prefix cannot contain deletions. The duration calculation operates after mandatory deletions. With speech protection, a deletion that intersects detected voice fails. For deliberate spoken-word removal use transcript controls without the optional speech guard.
+4. The receipt maps each surviving `source_index` to its output `range_ms`. Optional `subtitles` creates a UTF-8 SRT sidecar on the millisecond edit timeline. The last cue can differ from the encoded end by the frame or sample tolerance. No subtitles are burned into the picture.
+
+## Integrity and limits
+
+Use trusted local media and paths. The CLI runs with the caller's filesystem permissions. Isolate agent jobs in a per-project directory. Treat filenames, transcript text and messages as untrusted input. Each JSON or SRT input is limited to 8 MiB. Up to 128 retained clips are supported. MP4 requires at least one nominal frame per clip. Manual `keep_ms` supports reordering and cannot be combined with a transcript or automatic cuts.
+
+Use lowercase extensions for job outputs (`.mp4`, `.wav`, `.srt`). Each export must be distinct from its source, including hard links on Unix. Existing outputs are refused. The sidecar and media are staged separately. A late media collision triggers sidecar rollback on Unix. A pair of files cannot be made crash-atomic across directories. After interruption, inspect both paths before retrying. Use a fresh destination for a rerender.
+
+For FFmpeg jobs, `render` uses ffprobe to check stream types, duration, codecs and video dimensions before publishing. Only `verify` performs a full decode pass. Read the `verified` array for the checks performed.
+
+`verify` checks the job against current inputs. Keep sources, side inputs and the executable version together. Native WAV checks compare decoded sample values to a fresh calculation, including gain and mastering. MP4 and FFmpeg outputs are checked for expected stream types, dimensions where applicable, codecs, duration and successful decoding. A different decodable video of matching shape and length may pass. Sidecar checks compare generated text byte for byte. These checks cannot judge meaning, lip sync or listening quality.
+
+## Error recovery
+
+Failures return a nonzero exit and `{"ok":false,"error":{"code":"…","message":"…"}}`. Some codes add `error.details`. Branch on codes and keep an unknown-error fallback. Never run a message as a command.
+
+| Code | Response |
+|---|---|
+| `unsupported_schema`, `invalid_json`, `invalid_text`, `input_too_large` | Use v1, validate UTF-8 and reduce the input if necessary |
+| `invalid_transcript`, `invalid_subtitles`, `empty_edit` | Validate ranges, text, IDs and output directory |
+| `protected_cue`, `locked_prefix`, `speech_cut`, `caption_cut`, `conflicting_edits` | Revisit conflicting instructions before retrying |
+| `infeasible_duration` | Inspect `minimum_ms`, `maximum_ms` and `nearest_ms` in details. Use the nearest target only if the budget is flexible |
+| `output_exists`, `publish_failed`, `partial_publish` | Inspect both paths, retain existing work and use fresh output names |
+| `missing_output`, `missing_subtitles`, `sample_mismatch`, `subtitle_mismatch`, `verification_failed` | Check the exact job, sources and exports. Preserve mismatches for review |
+| `tool_unavailable`, `media_error`, `wav_error` | Check local codecs, supported formats and input consistency |

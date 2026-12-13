@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="RiffPaw">
+  <g fill="#ff7043">
+    <ellipse cx="17" cy="51" rx="12" ry="18" transform="rotate(-24 17 51)"/>
+    <ellipse cx="46" cy="26" rx="14" ry="20" transform="rotate(-11 46 26)"/>
+    <ellipse cx="82" cy="26" rx="14" ry="20" transform="rotate(11 82 26)"/>
+    <ellipse cx="111" cy="51" rx="12" ry="18" transform="rotate(24 111 51)"/>
+    <path fill-rule="evenodd" d="M64 51C80 51 87 65 99 78C121 101 107 127 85 121C77 119 72 116 64 116C56 116 51 119 43 121C21 127 7 101 29 78C41 65 48 51 64 51Z
+    M44 84a4 4 0 0 1 8 0v9a4 4 0 0 1-8 0Z M60 72a4 4 0 0 1 8 0v31a4 4 0 0 1-8 0Z M76 80a4 4 0 0 1 8 0v16a4 4 0 0 1-8 0Z"/>
+  </g>
+</svg>

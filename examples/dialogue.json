@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "input": "../output/demo.mp4",
+  "output": "../output/dialogue.mp4",
+  "transcript": {
+    "srt": "dialogue.srt",
+    "dedupe_adjacent": true,
+    "protect": [1, 4],
+    "subtitles": "../output/dialogue.srt"
+  }
+}

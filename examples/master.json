@@ -1,0 +1,10 @@
+{
+  "input": "../output/tone.wav",
+  "output": "../output/master.wav",
+  "master": {
+    "target_lufs": -16,
+    "ceiling_dbtp": -1.5,
+    "fade_in_ms": 50,
+    "fade_out_ms": 120
+  }
+}

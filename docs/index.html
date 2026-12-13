@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#11151a">
+<title>RiffPaw — Local audio and video editing for AI agents</title>
+<meta name="description" content="Plan cuts from timed text, render audio and video locally, and verify the result with a JSON job. Try an eight-second riff.">
+<link rel="icon" href="assets/mark.svg">
+<style>
+:root{color-scheme:dark;--ink:#11151a;--paper:#faf4e7;--cut:#ff7043;--mint:#afe3c2;--muted:#acbac2;--line:#324048;--mono:ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--paper);font:17px/1.55 "Helvetica Neue",Arial,sans-serif}
+main,header,footer{width:min(1190px,89%);margin:auto}
+header,nav,footer,.brand,.actions,.bar,.track,.tools{display:flex;align-items:center;gap:24px}
+header,footer,.bar{justify-content:space-between}
+header{padding:23px 0;border-bottom:1px solid var(--line)}
+a{color:inherit;text-underline-offset:4px}
+a:hover,nav a:hover{color:var(--cut)}
+:focus-visible{outline:3px solid var(--mint);outline-offset:4px}
+nav,.actions,footer,.tools{font-size:15px;font-weight:500}
+nav a,.brand,.primary{text-decoration:none}
+.brand{gap:9px;font-size:26px;letter-spacing:-1.2px;font-weight:750}
+.brand img{width:36px;height:36px}
+section{padding:clamp(48px,6vw,94px) 0;border-bottom:1px solid var(--line)}
+.hero,.run{display:grid;grid-template-columns: .86fr 1.14fr;align-items:center;gap:5%}
+h1,h2,p{margin:0}
+h1,h2{letter-spacing:-.057em;line-height:1.01;text-wrap:balance}
+h1{font-size:clamp(46px,5.05vw,73px)}
+h2{font-size:clamp(35px,4vw,55px)}
+em{color:var(--cut);font-style:normal}
+.kicker,.time,.bar{font:600 12px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.kicker{color:var(--cut);margin-bottom:18px}
+p{color:var(--muted);max-width:58ch;margin-top:20px}
+.actions,.tools{margin-top:28px;flex-wrap:wrap;gap:16px 24px}
+.primary{padding:13px 21px;color:var(--ink);background:var(--cut);border-radius:7px;font-weight:700}
+.primary:hover{background:var(--paper);color:var(--ink)}
+figure{margin:0;min-width:0}
+.run>div,.hero>div{min-width:0}
+video{width:100%;aspect-ratio:16/9;display:block;border-radius:12px;border:1px solid var(--line);background:#101419}
+figcaption{display:flex;justify-content:space-between;gap:15px;margin-top:13px;color:var(--muted);font:12px/1.5 var(--mono)}
+.compare>p{max-width:72ch}
+.tracks{margin-top:35px}
+.track{gap:18px;margin-top:12px}
+.track strong{width:80px;font-size:16px}
+.track strong span{display:block;font:13px/1.5 var(--mono);color:var(--muted)}
+button{color:inherit;background:none;cursor:pointer;letter-spacing:inherit;font:inherit}
+.play{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);flex-shrink:0}
+.play:hover,.play.active{color:var(--ink);background:var(--paper)}
+.timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;flex:1;min-width:0}
+.cue{padding:10px 12px;position:relative;text-align:left;line-height:1;background:#1c252d;border:0;border-radius:5px;font-size:14px;font-weight:600;min-width:0}
+.cue.drop{color:#ff926e;background:#392a28}
+.cue span{float:right;font:11px var(--mono)}
+.cue svg{width:100%;height:40px;display:block;margin-top:10px;opacity:.6}
+.cue:hover,.cue.live{box-shadow:inset 0 0 0 2px currentColor}
+.after .cue,.after strong{color:var(--mint)}
+.after .cue{background:#1c2b2a}
+.run{align-items:start}
+.shell{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#161d23}
+.bar{padding:14px 20px;border-bottom:1px solid var(--line);color:var(--muted)}
+.bar button{color:var(--mint);border:0;padding:3px}
+pre{font:14px/1.8 var(--mono);overflow:auto;margin:0;padding:20px}
+code{font:inherit;color:var(--mint)}
+small{display:block;color:var(--muted);font-size:14px;margin-top:15px}
+footer{color:var(--muted);padding:28px 0 40px;flex-wrap:wrap}
+[hidden]{display:none}
+@media(max-width:900px){
+.hero,.run{grid-template-columns:1fr;gap:36px}
+h1{font-size:clamp(40px,12.1vw,76px)}
+.hero p{max-width:50ch}
+nav{gap:15px}
+.cue span{display:none}
+}
+@media(max-width:600px){
+nav a:first-child{display:none}
+.actions{gap:12px;font-size:14px}
+.primary{padding:12px}
+.drop span{display:inline;font-size:9px}
+header{gap:10px;padding:15px 0}
+nav{font-size:14px}
+.brand{font-size:22px}
+.brand img{width:29px}
+.track{flex-wrap:wrap;gap:10px;margin-top:22px}
+.track strong{width:auto}
+.track strong span{display:inline;margin-left:8px}
+.timeline{flex-basis:100%}
+.cue{font-size:12px;padding:10px 6px}
+.cue svg{height:30px}
+pre{font-size:12px;padding:15px}
+footer{gap:12px}
+}
+</style>
+</head>
+<body>
+<header>
+<a class="brand" href="#"><img alt="" src="assets/mark.svg">RiffPaw</a>
+<nav aria-label="Main"><a href="#listen">Listen</a><a href="#run">Quickstart</a><a href="job.schema.json">Schema ↗</a></nav>
+</header>
+<main id="top">
+<section class="hero">
+<div>
+<div class="kicker">RiffPaw 1.0 &nbsp; / &nbsp; Rust CLI</div>
+<h1>Edit by cue.<br><em>Keep the beat.</em></h1>
+<p>Give your AI agent one JSON job to plan a cut, render audio or video locally, and check the result. Captions move with the edit.</p>
+<div class="actions"><a class="primary" href="#run">Run the example ↓</a><a href="#listen">Hear the difference</a></div>
+</div>
+<figure>
+<video controls playsinline preload="metadata" poster="assets/poster.png" src="assets/demo.mp4" aria-label="Remove a repeated hook and retime its captions">
+<track kind="captions" label="English" srclang="en" src="assets/demo.vtt">
+<a href="assets/demo.mp4">Watch the film</a>
+</video>
+<figcaption><span>01 &nbsp; / &nbsp; A transcript edit in 23 seconds</span><a href="assets/demo.mp4" download>MP4 ↓</a></figcaption>
+</figure>
+</section>
+<section class="compare" id="listen">
+<div class="kicker">01 &nbsp; / &nbsp; Listen</div>
+<h2>Two hooks become one.</h2>
+<p>The cue sheet labels two consecutive phrases “Hook”. With <code>dedupe_adjacent</code> enabled, RiffPaw matches the text and cuts the second phrase. The outro and its caption now start at 4 seconds instead of 6.</p>
+<div class="tracks">
+<div class="track"><strong>Before <span>8.00 s</span></strong><audio controls preload="metadata" src="assets/riff.wav" aria-label="Original riff"></audio></div>
+<div class="track after"><strong>After <span>6.00 s</span></strong><audio controls preload="metadata" src="assets/after.wav" aria-label="Edited riff"></audio></div>
+</div>
+<small id="tip" hidden>Press play for the whole track or select a cue to start there.</small>
+<div class="tools"><a href="assets/riff.srt">Original SRT</a><a href="assets/edit.json">Edit job</a><a href="assets/riff.wav" download>Source WAV ↓</a></div>
+</section>
+<section class="run" id="run">
+<div>
+<div class="kicker">02 &nbsp; / &nbsp; Quickstart</div>
+<h2>Replay the edit.</h2>
+<p>Run these commands from the source checkout with Rust 1.95 or later. The native WAV editor runs without FFmpeg. For video, install FFmpeg and ffprobe.</p>
+<p>Expect a six-second WAV and three captions. The final receipt checks all 288,000 samples and the full SRT text.</p>
+<div class="tools"><a href="contract.md">CLI contract ↗</a><a href="job.schema.json">JSON Schema ↗</a></div>
+</div>
+<div>
+<div class="shell">
+<div class="bar">Terminal <button id="copy" hidden aria-live="polite">Copy</button></div>
+<pre tabindex="0" aria-label="Shell commands"><code id="commands">cargo build --release --locked
+mkdir -p output
+demo=$(mktemp -d ./output/riff.XXXXXX)
+cp docs/assets/{riff.wav,riff.srt,edit.json} "$demo/"
+bin=./target/release/riffpaw-audio
+"$bin" plan "$demo/edit.json"
+"$bin" render "$demo/edit.json"
+"$bin" verify "$demo/edit.json"</code></pre>
+</div>
+<small>Use Bash or Zsh. Every run gets a new folder under output/. In the binary bundle, skip the build step and set bin=./bin/riffpaw-audio.</small>
+</div>
+</section>
+</main>
+<footer><span>RiffPaw 1.0.0 · MIT · Tested on Apple Silicon macOS</span><a href="brand.md">Brand assets ↗</a></footer>
+<script>
+const media = [...document.querySelectorAll('video,audio')];
+function pauseOthers(track) {
+  for (const other of media) if (track !== other) other.pause();
+}
+for (const track of media) {
+  track.addEventListener('play', () => { if (!track.paused) pauseOthers(track) });
+}
+const peaks = [[31, 28, 18, 18, 18, 17, 14, 11, 12, 11, 12, 10, 10, 8, 8, 9, 7, 7, 7, 8, 33, 30, 23, 18, 18, 18, 15, 13, 9, 10, 21, 21, 18, 14, 14, 12, 11, 10, 10, 8, 26, 21, 21, 7, 12, 13, 11, 10, 9, 8, 19, 17, 16, 14, 12, 10, 10, 9, 8, 8, 32, 24, 26, 17, 12, 15, 15, 12, 11, 8, 10, 8, 8, 8, 6, 6, 6, 6, 5, 5], [31, 28, 25, 16, 19, 15, 14, 14, 11, 12, 22, 18, 16, 17, 14, 13, 11, 10, 10, 9, 33, 29, 24, 23, 15, 17, 12, 13, 12, 10, 12, 8, 9, 8, 7, 7, 6, 7, 6, 6, 31, 28, 25, 20, 17, 13, 15, 10, 11, 9, 20, 18, 16, 14, 13, 13, 11, 10, 9, 8, 32, 29, 27, 16, 18, 16, 14, 14, 11, 11, 11, 9, 8, 7, 7, 7, 6, 6, 5, 4], [31, 28, 25, 16, 19, 15, 14, 14, 11, 12, 22, 18, 16, 17, 14, 13, 11, 10, 10, 9, 33, 29, 24, 23, 15, 17, 12, 13, 12, 10, 12, 8, 9, 8, 7, 7, 6, 7, 6, 6, 31, 28, 25, 20, 17, 13, 15, 10, 11, 9, 20, 18, 16, 14, 13, 13, 11, 10, 9, 8, 32, 29, 27, 16, 18, 16, 14, 14, 11, 11, 11, 9, 8, 7, 7, 7, 6, 6, 5, 4], [32, 26, 26, 23, 20, 18, 16, 12, 12, 12, 12, 11, 9, 9, 9, 8, 8, 7, 6, 6, 32, 30, 19, 14, 13, 12, 11, 11, 11, 11, 22, 19, 16, 15, 14, 11, 11, 9, 11, 9, 31, 25, 26, 24, 20, 17, 17, 14, 12, 11, 10, 10, 9, 8, 8, 7, 7, 7, 7, 6, 28, 24, 8, 4, 5, 6, 6, 7, 6, 6, 7, 5, 4, 3, 3, 2, 1, 1, 1, 0]];
+const tip = document.getElementById('tip');
+for (const audio of document.querySelectorAll('audio')) {
+  const row = audio.parentElement;
+  const edited = row.classList.contains('after');
+  const labels = edited ? ['Intro','Hook','Outro'] : ['Intro','Hook','Hook','Outro'];
+  const play = document.createElement('button');
+  const timeline = document.createElement('div');
+  timeline.className = 'timeline';
+  play.className = 'play';
+  function start() {
+    pauseOthers(audio);
+    audio.play().catch(error => {
+      if (error.name === 'AbortError') return;
+      tip.textContent = 'Playback unavailable. Open the WAV file directly.';
+      audio.controls = true;
+    });
+  }
+  function sync() {
+    play.textContent = audio.paused ? '▶' : 'Ⅱ';
+    play.classList.toggle('active', !audio.paused);
+    play.setAttribute('aria-label',(audio.paused ? 'Play ' : 'Pause ') + audio.getAttribute('aria-label'));
+    [...timeline.children].forEach((button,i) => button.classList.toggle('live',!audio.paused && Math.floor(audio.currentTime / 2) === i));
+  }
+  labels.forEach((label,i) => {
+    const cue = document.createElement('button');
+    const dropped = !edited && i === 2;
+    cue.className = dropped ? 'cue drop' : 'cue';
+    cue.setAttribute('aria-label', (edited ? 'After' : 'Before') + ', play from ' + label + ' at ' + 2*i + ' seconds' + (dropped ? ', repeated cue removed in edit' : ''));
+    const samples = peaks[edited && i === 2 ? 3 : i];
+    const bars = samples.map((h,x) => 'M'+(x*3+1)+' '+(35-h)+'v'+(2*h)).join('');
+    cue.innerHTML = label+'<span>'+(dropped ? 'CUT' : '0'+(i*2)+'s')+'</span><svg viewBox="0 0 240 70" aria-hidden="true" preserveAspectRatio="none"><path d="'+bars+'" stroke="currentColor" stroke-width="2"/></svg>';
+    cue.onclick = () => { audio.currentTime = i*2; start() };
+    timeline.append(cue);
+  });
+  play.onclick = () => audio.paused ? start() : audio.pause();
+  for (const event of ['play','pause','timeupdate','ended']) audio.addEventListener(event,sync);
+  row.append(play,timeline);
+  audio.controls = false;
+  sync();
+  tip.hidden = false;
+}
+const copy = document.getElementById('copy');
+copy.hidden = false;
+copy.onclick = async () => {
+  const code = document.getElementById('commands');
+  try { await navigator.clipboard.writeText(code.textContent); copy.textContent = 'Copied' }
+  catch { const range = document.createRange(); range.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(range); copy.textContent = 'Selected' }
+  setTimeout(() => { copy.textContent = 'Copy' },2000);
+};
+</script>
+</body>
+</html>

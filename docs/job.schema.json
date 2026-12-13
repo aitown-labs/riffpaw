@@ -1,0 +1,382 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RiffPaw v1 edit job",
+  "description": "Paths resolve beside the job file or from the working directory for stdin. Use plan for media-dependent checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "input": {
+      "type": "string",
+      "minLength": 1
+    },
+    "output": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\.(mp4|wav)$"
+    },
+    "keep_ms": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/range"
+      }
+    },
+    "goal": {
+      "$ref": "#/$defs/goal"
+    },
+    "shorten_pauses": {
+      "$ref": "#/$defs/pauses"
+    },
+    "speech_guard": {
+      "type": "boolean"
+    },
+    "transcript": {
+      "$ref": "#/$defs/transcript"
+    },
+    "gain_db": {
+      "type": "number",
+      "minimum": -60,
+      "maximum": 12
+    },
+    "master": {
+      "$ref": "#/$defs/master"
+    }
+  },
+  "required": [
+    "input",
+    "output"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "keep_ms"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "goal"
+              ]
+            },
+            {
+              "required": [
+                "shorten_pauses"
+              ]
+            },
+            {
+              "required": [
+                "transcript"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "speech_guard"
+        ],
+        "properties": {
+          "speech_guard": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": [
+              "goal"
+            ]
+          },
+          {
+            "required": [
+              "shorten_pauses"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "master"
+        ]
+      },
+      "then": {
+        "properties": {
+          "gain_db": {
+            "const": 0
+          },
+          "output": {
+            "pattern": "\\.wav$"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "range": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 18446744073709551615
+      },
+      "description": "Half-open [start_ms, end_ms] on the source clock."
+    },
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "lock_prefix_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "required": [
+        "duration_ms"
+      ]
+    },
+    "pauses": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 3600000
+        },
+        "pad_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "threshold_db": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": -5
+        }
+      },
+      "required": [
+        "min_ms",
+        "pad_ms",
+        "threshold_db"
+      ]
+    },
+    "cue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "range_ms": {
+          "$ref": "#/$defs/range"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "range_ms",
+        "text"
+      ]
+    },
+    "ids": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 20000,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20000
+      },
+      "uniqueItems": true,
+      "description": "One-based positions in the original transcript."
+    },
+    "transcript": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cues": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20000,
+          "items": {
+            "$ref": "#/$defs/cue"
+          }
+        },
+        "srt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "drop": {
+          "$ref": "#/$defs/ids"
+        },
+        "keep_only": {
+          "$ref": "#/$defs/ids",
+          "minItems": 1
+        },
+        "protect": {
+          "$ref": "#/$defs/ids"
+        },
+        "dedupe_adjacent": {
+          "type": "boolean"
+        },
+        "subtitles": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\.srt$"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "srt"
+          ]
+        },
+        {
+          "required": [
+            "cues"
+          ]
+        }
+      ],
+      "not": {
+        "required": [
+          "keep_only",
+          "drop"
+        ]
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gain_db": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 12
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "input",
+        "gain_db"
+      ]
+    },
+    "eq": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hz": {
+          "type": "number",
+          "minimum": 20
+        },
+        "gain_db": {
+          "type": "number",
+          "minimum": -18,
+          "maximum": 18
+        },
+        "q": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "hz",
+        "gain_db",
+        "q"
+      ]
+    },
+    "compressor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "threshold_db": {
+          "type": "number",
+          "minimum": -60,
+          "maximum": 0
+        },
+        "ratio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "threshold_db",
+        "ratio"
+      ]
+    },
+    "master": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target_lufs": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": -5
+        },
+        "ceiling_dbtp": {
+          "type": "number",
+          "minimum": -12,
+          "maximum": 0
+        },
+        "fade_in_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "fade_out_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "eq": {
+          "$ref": "#/$defs/eq"
+        },
+        "compressor": {
+          "$ref": "#/$defs/compressor"
+        },
+        "limiter_dbfs": {
+          "type": "number",
+          "minimum": -36,
+          "maximum": 0
+        },
+        "tracks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/track"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "input": "riff.wav",
+  "output": "cut.wav",
+  "transcript": {
+    "srt": "riff.srt",
+    "dedupe_adjacent": true,
+    "subtitles": "cut.srt"
+  }
+}

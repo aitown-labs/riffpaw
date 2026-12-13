@@ -1,0 +1,15 @@
+[package]
+name = "riffpaw-audio"
+version = "1.0.0"
+rust-version = "1.95"
+license = "MIT"
+edition = "2021"
+publish = false
+description = "Streaming WAV analysis and edits for RiffPaw"
+
+[dependencies]
+earshot = "=2.0.0"
+ebur128 = "0.1"
+hound = "3.5"
+rustfft = "6"
+serde = { version = "1", features = ["derive"] }

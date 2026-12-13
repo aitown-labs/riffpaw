@@ -1,0 +1,13 @@
+/target/
+/.tools/
+/.DS_Store
+/.env*
+/output/
+*.mov
+*.mp4
+*.wav
+*.mp3
+*.m4a
+!/docs/assets/riff.wav
+!/docs/assets/after.wav
+!/docs/assets/demo.mp4

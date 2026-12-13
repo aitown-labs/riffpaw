@@ -1,0 +1,6 @@
+{
+  "input": "../output/tone.wav",
+  "output": "../output/edited.wav",
+  "keep_ms": [[3000, 4000], [0, 500]],
+  "gain_db": -6
+}

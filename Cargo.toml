@@ -1,0 +1,23 @@
+[package]
+name = "riffpaw"
+default-run = "riffpaw"
+version = "1.0.0"
+rust-version = "1.95"
+license = "MIT"
+edition = "2021"
+publish = false
+description = "Local, verifiable audio and video edits for agents"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+riffpaw-audio = { path = "crates/audio" }
+
+[workspace]
+members = ["crates/audio"]
+default-members = [".", "crates/audio"]
+resolver = "2"
+
+[dev-dependencies]
+hound = "3.5"

@@ -1,0 +1,10 @@
+{
+  "input": "../output/voice.wav",
+  "output": "../output/voice-short.wav",
+  "speech_guard": true,
+  "shorten_pauses": {
+    "min_ms": 800,
+    "pad_ms": 120,
+    "threshold_db": -40
+  }
+}

@@ -1,0 +1,26 @@
+name: CLI regression
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core python3-jsonschema
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          CARGO_HOME="$PWD/.tools/cargo" cargo fetch --locked
+      - name: Verify offline
+        run: |
+          sh scripts/check.sh
+          /usr/bin/python3 scripts/check-schema.py
+          sh examples/demo.sh
+          target/release/riffpaw render examples/dialogue.json
+          target/release/riffpaw verify examples/dialogue.json

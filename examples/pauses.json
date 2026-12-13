@@ -1,0 +1,5 @@
+{
+  "input": "../output/demo.mp4",
+  "output": "../output/short.mp4",
+  "shorten_pauses": { "min_ms": 800, "pad_ms": 120, "threshold_db": -40 }
+}
