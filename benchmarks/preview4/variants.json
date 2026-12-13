@@ -1,0 +1,4 @@
+{
+  "riffpaw": "本组仅通过 ./bin/riffpaw CLI 生成全部成品，包括字幕。程序为 RiffPaw 1.1.0-preview.4 已安装，release/ 有随包文档和示例，直接调用程序一律走 ./bin/riffpaw。./bin/ffprobe 和 ./bin/ffmpeg 仅可分析、复核。",
+  "ffmpeg": "本组直接使用 ./bin/ffmpeg 生成全部媒体，使用 ./bin/ffprobe 和 ./bin/ffmpeg 分析和复核。配套 SRT 可由 Python 标准库生成。"
+}

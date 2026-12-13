@@ -1,0 +1,324 @@
+[
+  {
+    "agent": "agy",
+    "arm": "ffmpeg",
+    "model": "gemini-4-hydrogen-medium",
+    "status": "done",
+    "wall_seconds": 279.87,
+    "tokens": 65648,
+    "usage": {
+      "input_tokens": 51288,
+      "output_tokens": 14360,
+      "thinking_tokens": 4421,
+      "cache_read_tokens": 656134,
+      "total_tokens": 65648
+    },
+    "agent_calls": 17,
+    "by_type": {
+      "tool": 17
+    },
+    "media_launches": 40,
+    "media_breakdown": {
+      "ffprobe": 10,
+      "ffmpeg": 30
+    },
+    "nonzero_exits": 0,
+    "quality": {
+      "clean.wav": {
+        "passed": true,
+        "hum_reduction_db": 86.789,
+        "level_delta_db": -0.005,
+        "correlation": 0.99978
+      },
+      "answer.mp4": {
+        "passed": true,
+        "video_s": 26.7,
+        "audio_s": 26.7,
+        "segments": [
+          {
+            "max_mae": 0.192,
+            "median_mae": 0.152,
+            "audio_corr": 0.99971,
+            "lag_ms": 0.0
+          }
+        ],
+        "srt_matches": true
+      },
+      "reel.mp4": {
+        "passed": true,
+        "video_s": 18.0,
+        "audio_s": 18.0,
+        "segments": [
+          {
+            "max_mae": 0.326,
+            "median_mae": 0.275,
+            "audio_corr": 0.99991,
+            "lag_ms": 0.0
+          },
+          {
+            "max_mae": 0.365,
+            "median_mae": 0.282,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          },
+          {
+            "max_mae": 0.327,
+            "median_mae": 0.273,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          }
+        ]
+      },
+      "show.wav": {
+        "passed": true,
+        "lufs": -16.06,
+        "dbtp": -1.6,
+        "lra_lu": 7.9,
+        "full_scale": 0,
+        "correlation": 0.99648
+      }
+    }
+  },
+  {
+    "agent": "agy",
+    "arm": "riffpaw",
+    "model": "gemini-4-hydrogen-medium",
+    "status": "done",
+    "wall_seconds": 269.91,
+    "tokens": 68032,
+    "usage": {
+      "input_tokens": 54961,
+      "output_tokens": 13071,
+      "thinking_tokens": 5834,
+      "cache_read_tokens": 663378,
+      "total_tokens": 68032
+    },
+    "agent_calls": 30,
+    "by_type": {
+      "tool": 30
+    },
+    "media_launches": 34,
+    "media_breakdown": {
+      "riffpaw": 21,
+      "ffprobe": 6,
+      "ffmpeg": 7
+    },
+    "nonzero_exits": 1,
+    "quality": {
+      "clean.wav": {
+        "passed": true,
+        "hum_reduction_db": 17.981,
+        "level_delta_db": -0.015,
+        "correlation": 0.99867
+      },
+      "answer.mp4": {
+        "passed": true,
+        "video_s": 26.7,
+        "audio_s": 26.7,
+        "segments": [
+          {
+            "max_mae": 0.192,
+            "median_mae": 0.152,
+            "audio_corr": 0.99971,
+            "lag_ms": 0.0
+          }
+        ],
+        "srt_matches": true
+      },
+      "reel.mp4": {
+        "passed": true,
+        "video_s": 18.0,
+        "audio_s": 18.0,
+        "segments": [
+          {
+            "max_mae": 0.326,
+            "median_mae": 0.275,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          },
+          {
+            "max_mae": 0.365,
+            "median_mae": 0.282,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          },
+          {
+            "max_mae": 0.327,
+            "median_mae": 0.273,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          }
+        ]
+      },
+      "show.wav": {
+        "passed": true,
+        "lufs": -16.04,
+        "dbtp": -1.61,
+        "lra_lu": 6.5,
+        "full_scale": 0,
+        "correlation": 0.97467
+      }
+    }
+  },
+  {
+    "agent": "codex",
+    "arm": "ffmpeg",
+    "model": "gpt-6.3-astra",
+    "status": "done",
+    "wall_seconds": 152.36,
+    "tokens": 479678,
+    "usage": {
+      "input_tokens": 474009,
+      "cached_input_tokens": 455552,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 5669,
+      "reasoning_output_tokens": 342
+    },
+    "agent_calls": 14,
+    "by_type": {
+      "command_execution": 14
+    },
+    "media_launches": 57,
+    "media_breakdown": {
+      "ffmpeg": 28,
+      "ffprobe": 29
+    },
+    "nonzero_exits": 0,
+    "quality": {
+      "clean.wav": {
+        "passed": true,
+        "hum_reduction_db": 86.975,
+        "level_delta_db": -0.0,
+        "correlation": 0.99999
+      },
+      "answer.mp4": {
+        "passed": true,
+        "video_s": 26.7,
+        "audio_s": 26.7,
+        "segments": [
+          {
+            "max_mae": 0.197,
+            "median_mae": 0.18,
+            "audio_corr": 0.99997,
+            "lag_ms": 0.0
+          }
+        ],
+        "srt_matches": true
+      },
+      "reel.mp4": {
+        "passed": true,
+        "video_s": 18.0,
+        "audio_s": 18.0,
+        "segments": [
+          {
+            "max_mae": 0.214,
+            "median_mae": 0.21,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          },
+          {
+            "max_mae": 0.286,
+            "median_mae": 0.196,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          },
+          {
+            "max_mae": 0.238,
+            "median_mae": 0.203,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          }
+        ]
+      },
+      "show.wav": {
+        "passed": true,
+        "lufs": -16.03,
+        "dbtp": -1.65,
+        "lra_lu": 7.8,
+        "full_scale": 0,
+        "correlation": 0.99646
+      }
+    }
+  },
+  {
+    "agent": "codex",
+    "arm": "riffpaw",
+    "model": "gpt-6.3-astra",
+    "status": "done",
+    "wall_seconds": 134.31,
+    "tokens": 631203,
+    "usage": {
+      "input_tokens": 626748,
+      "cached_input_tokens": 599552,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 4455,
+      "reasoning_output_tokens": 295
+    },
+    "agent_calls": 14,
+    "by_type": {
+      "command_execution": 14
+    },
+    "media_launches": 48,
+    "media_breakdown": {
+      "riffpaw": 33,
+      "ffmpeg": 9,
+      "ffprobe": 6
+    },
+    "nonzero_exits": 1,
+    "quality": {
+      "clean.wav": {
+        "passed": true,
+        "hum_reduction_db": 17.962,
+        "level_delta_db": -0.004,
+        "correlation": 0.99966
+      },
+      "answer.mp4": {
+        "passed": true,
+        "video_s": 26.7,
+        "audio_s": 26.7,
+        "segments": [
+          {
+            "max_mae": 0.192,
+            "median_mae": 0.152,
+            "audio_corr": 0.99971,
+            "lag_ms": 0.0
+          }
+        ],
+        "srt_matches": true
+      },
+      "reel.mp4": {
+        "passed": true,
+        "video_s": 18.0,
+        "audio_s": 18.0,
+        "segments": [
+          {
+            "max_mae": 0.326,
+            "median_mae": 0.275,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          },
+          {
+            "max_mae": 0.365,
+            "median_mae": 0.282,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          },
+          {
+            "max_mae": 0.327,
+            "median_mae": 0.273,
+            "audio_corr": 1.0,
+            "lag_ms": 0.0
+          }
+        ]
+      },
+      "show.wav": {
+        "passed": true,
+        "lufs": -16.04,
+        "dbtp": -1.61,
+        "lra_lu": 6.5,
+        "full_scale": 0,
+        "correlation": 0.97467
+      }
+    }
+  }
+]
