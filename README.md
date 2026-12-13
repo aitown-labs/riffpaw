@@ -8,6 +8,14 @@ A local Rust CLI for agents that edit audio and video. Give RiffPaw a time budge
 
 [Watch the 23-second edit](docs/assets/demo.mp4) · [Original riff](docs/assets/riff.wav) · [Edited riff](docs/assets/after.wav) · [Homepage source](docs/index.html)
 
+## Try RiffPaw 1.1 Preview 2
+
+[Download for macOS (Apple Silicon), Windows x64 or Linux x64](https://github.com/aitown-labs/riffpaw/releases/tag/v1.1.0-preview.2) · [中文快速上手](https://github.com/aitown-labs/riffpaw/blob/v1.1.0-preview.2/QUICKSTART.md) · [Agent manifest](https://github.com/aitown-labs/riffpaw/releases/download/v1.1.0-preview.2/manifest.json)
+
+Check the ZIP digest and extract it. Run `./bin/riffpaw demo` or `.\bin\riffpaw.exe demo` in PowerShell to try an offline WAV edit without installing Rust. For local MCP, create a dedicated media folder and run `./bin/riffpaw mcp-config --root DIR` with its path. Tools start read-only. [CLI and MCP guide](https://github.com/aitown-labs/riffpaw/blob/v1.1.0-preview.2/docs/harness.md)
+
+The preview requires FFmpeg and ffprobe for video. The source instructions below cover 1.0.
+
 ## Hear a transcript edit
 
 Two consecutive cues in the [SRT](docs/assets/riff.srt) say “Hook”. The [job](docs/assets/edit.json) removes the second occurrence by matching the text. The eight-second recording becomes six seconds, and the outro caption moves from 6 s to 4 s. RiffPaw needs timed text for this operation.
