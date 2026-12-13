@@ -4,10 +4,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
+EXE = ".exe" if os.name == "nt" else ""
 
 
 def clean_revision():
@@ -26,7 +28,7 @@ for path in [".tools", ".tools/cargo", ".tools/rustup", "target", "target/tmp", 
         raise SystemExit(f"Refusing symlinked directory {path}")
 os.environ.update(CARGO_HOME=str(ROOT / ".tools/cargo"), CARGO_TARGET_DIR=str(ROOT / "target"),
                   TMPDIR=str(ROOT / "target/tmp"), CARGO_NET_OFFLINE="true")
-if (ROOT / ".tools/cargo/bin/cargo").is_file() and (ROOT / ".tools/rustup").is_dir():
+if (ROOT / ".tools/cargo/bin" / ("cargo" + EXE)).is_file() and (ROOT / ".tools/rustup").is_dir():
     os.environ.update(RUSTUP_HOME=str(ROOT / ".tools/rustup"),
                       PATH=str(ROOT / ".tools/cargo/bin") + os.pathsep + os.environ["PATH"])
 Path("target/tmp").mkdir(parents=True, exist_ok=True)
@@ -43,11 +45,11 @@ if archive.exists() or digest.exists():
     raise SystemExit("Package exists. Choose a fresh checkout or retain the existing artifact.")
 files = {}
 for binary in ("riffpaw", "riffpaw-audio"):
-    path = ROOT / "target/release" / binary
+    path = ROOT / "target/release" / (binary + EXE)
     info = json.loads(subprocess.check_output([path, "--version"]))
     if (info["name"], info["version"]) != (binary, version):
         raise SystemExit("Binary version mismatch")
-    files["bin/" + binary] = path
+    files["bin/" + path.name] = path
 for name in ("README.md","LICENSE","CHANGELOG.md","QUICKSTART.md"):
     files[name] = Path(name)
 for pattern in (
@@ -90,12 +92,48 @@ for name, path in files.items():
         raise SystemExit("Local path in " + name)
 if revision != clean_revision():
     raise SystemExit("Checkout changed during packaging")
-with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as z:
-    for name, data in sorted(payload.items()):
-        entry = zipfile.ZipInfo(prefix + "/" + name)
-        entry.external_attr = (0o100755 if name.startswith("bin/") or name.endswith(".sh") else 0o100644) << 16
-        entry.create_system = 3
-        z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def check_bundle(candidate):
+    """Exercise only the executables and fixtures in the freshly built ZIP."""
+    with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="试听 ") as tmp:
+        root = Path(tmp) / prefix
+        with zipfile.ZipFile(candidate) as z:
+            z.extractall(tmp)
+            for program in ("riffpaw", "riffpaw-audio"):
+                tool = root / "bin" / (program + EXE)
+                if os.name != "nt":
+                    mode = z.getinfo(prefix + "/bin/" + tool.name).external_attr >> 16
+                    tool.chmod(mode & 0o777)
+                reply = json.loads(subprocess.check_output([tool, "--version"], cwd=root))
+                if (reply["name"], reply["version"]) != (program, version):
+                    raise SystemExit("Unexpected executable in archive")
+        job = root / "docs/assets/edit.json"
+        audio = root / "bin" / ("riffpaw-audio" + EXE)
+        for action, status in (("plan", "planned"), ("render", "rendered"), ("verify", "verified")):
+            result = json.loads(subprocess.check_output([audio, action, job], cwd=root))
+            if result["status"] != status or result["keep_ms"] != [[0, 4000], [6000, 8000]]:
+                raise SystemExit("Bundled edit differs from the reference plan")
+        if not {"pcm_samples", "subtitles"}.issubset(result["verified"]):
+            raise SystemExit("Bundled edit verification is incomplete")
+        if (job.parent / "cut.wav").read_bytes() != (job.parent / "after.wav").read_bytes():
+            raise SystemExit("Bundled WAV differs from the reference recording")
+    print("Verified both CLIs, WAV samples and retimed captions in the extracted ZIP")
+
+
+with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp") as staging:
+    candidate = Path(staging) / archive.name
+    with zipfile.ZipFile(candidate, "x", compression=zipfile.ZIP_DEFLATED) as z:
+        for name, data in sorted(payload.items()):
+            entry = zipfile.ZipInfo(prefix + "/" + name)
+            entry.external_attr = (0o100755 if name.startswith("bin/") or name.endswith(".sh") else 0o100644) << 16
+            entry.create_system = 3
+            z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+    check_bundle(candidate)
+    if revision != clean_revision():
+        raise SystemExit("Checkout changed during package verification")
+    with archive.open("xb") as f:
+        f.write(candidate.read_bytes())
 with digest.open("x") as f:
     f.write(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
 print(digest.read_text().strip())
